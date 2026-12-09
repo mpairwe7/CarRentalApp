@@ -1,0 +1,73 @@
+package me.mpairwelauben.rental.shared
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+val RentalJson = Json { ignoreUnknownKeys = true }
+
+@Serializable
+enum class BookingStatus {
+    AWAITING_DEPOSIT, CONFIRMED, DEPOSIT_FAILED, CANCELLED;
+
+    /** Whether the booking keeps the car off the road for other renters. */
+    val holdsCar: Boolean get() = this == AWAITING_DEPOSIT || this == CONFIRMED
+}
+
+@Serializable
+data class Booking(
+    val id: String,
+    val carId: String,
+    val carName: String,
+    val period: RentalPeriod,
+    val renterName: String,
+    val permitNumber: String,
+    val payer: String,
+    val rental: Ugx,
+    val deposit: Ugx,
+    val status: BookingStatus,
+    val createdAt: Long,
+)
+
+object BookingFlow {
+    private val next = mapOf(
+        BookingStatus.AWAITING_DEPOSIT to setOf(BookingStatus.CONFIRMED, BookingStatus.DEPOSIT_FAILED, BookingStatus.CANCELLED),
+        BookingStatus.CONFIRMED to setOf(BookingStatus.CANCELLED),
+    )
+
+    fun canMove(from: BookingStatus, to: BookingStatus): Boolean = to in next[from].orEmpty()
+}
+
+/**
+ * Answer to `POST /bookings`. Only the renter who booked gets [accessToken]; reading the booking requires it,
+ * so a booking id alone never reveals a renter's name, permit number or phone.
+ */
+@Serializable
+data class PlacedBooking(val booking: Booking, val accessToken: String)
+
+/** Body of `POST /bookings`. The server prices the booking itself and checks the car is free. */
+@Serializable
+data class BookRequest(
+    val idempotencyKey: String,
+    val carId: String,
+    val period: RentalPeriod,
+    val renterName: String,
+    val permitNumber: String,
+    val payerPhone: String,
+)
+
+@Serializable
+data class BookingProblem(val reason: Reason, val message: String) {
+    @Serializable
+    enum class Reason { CAR_UNAVAILABLE, KEY_REUSED, INVALID_BOOKING }
+}
+
+/**
+ * `GET /cars`: the fleet and, for each car, the periods it is already taken.
+ * [version] counts every availability change so far, so newer and older news can be told apart.
+ */
+@Serializable
+data class FleetResponse(val cars: List<Car>, val busy: Map<String, List<RentalPeriod>>, val version: Long = 0)
+
+/** Pushed on the `/availability` WebSocket whenever a car's bookings change. */
+@Serializable
+data class AvailabilityChanged(val carId: String, val busy: List<RentalPeriod>, val version: Long = 0)
