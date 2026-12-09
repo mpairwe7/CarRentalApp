@@ -1,0 +1,46 @@
+package me.mpairwelauben.rental
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewmodel.CreationExtras
+import io.ktor.client.engine.okhttp.OkHttp
+import java.time.LocalDate
+import me.mpairwelauben.rental.data.CachedFleetRepository
+import me.mpairwelauben.rental.data.MlKitPermitScanner
+import me.mpairwelauben.rental.data.RentalDatabase
+import me.mpairwelauben.rental.domain.BookCarUseCase
+import me.mpairwelauben.rental.domain.FleetRepository
+import me.mpairwelauben.rental.domain.PermitScanner
+import me.mpairwelauben.rental.shared.AvailabilityFeed
+import me.mpairwelauben.rental.shared.RentalApi
+import me.mpairwelauben.rental.shared.RentalRemote
+import me.mpairwelauben.rental.shared.createRentalHttpClient
+
+class RentalApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
+
+/** The object graph, built by hand. */
+class AppContainer(context: Context) {
+    private val http = createRentalHttpClient(OkHttp.create())
+    private val wsBase = BuildConfig.API_BASE_URL.replaceFirst("http", "ws")
+
+    val remote: RentalRemote = RentalApi(http, BuildConfig.API_BASE_URL)
+    val fleet: FleetRepository = CachedFleetRepository(
+        dao = RentalDatabase.create(context).rental(),
+        remote = remote,
+        feed = AvailabilityFeed(http, "$wsBase/availability"),
+    )
+    val bookCar = BookCarUseCase(remote)
+    val scanner: PermitScanner = MlKitPermitScanner(context)
+    val today: () -> Long = { LocalDate.now().toEpochDay() }
+}
+
+val CreationExtras.container: AppContainer get() = (this[APPLICATION_KEY] as RentalApp).container

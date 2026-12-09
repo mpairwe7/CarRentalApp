@@ -1,0 +1,86 @@
+package me.mpairwelauben.rental.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.serialization.Serializable
+import me.mpairwelauben.rental.container
+import me.mpairwelauben.rental.shared.RentalPeriod
+import me.mpairwelauben.rental.ui.book.BookingRoute
+import me.mpairwelauben.rental.ui.book.BookingViewModel
+import me.mpairwelauben.rental.ui.fleet.FleetRoute
+import me.mpairwelauben.rental.ui.fleet.FleetViewModel
+import me.mpairwelauben.rental.ui.status.StatusRoute
+import me.mpairwelauben.rental.ui.status.StatusViewModel
+import me.mpairwelauben.rental.ui.theme.RentalTheme
+
+sealed interface Destination {
+    @Serializable
+    data object Fleet : Destination
+
+    @Serializable
+    data class Book(val carId: String, val startDay: Long, val endDay: Long) : Destination
+
+    @Serializable
+    data class Status(val bookingId: String, val accessToken: String) : Destination
+}
+
+object ViewModels {
+    val fleet = viewModelFactory { initializer { FleetViewModel(container.fleet, container.today) } }
+    val booking = viewModelFactory {
+        initializer {
+            val handle = createSavedStateHandle()
+            val route = handle.toRoute<Destination.Book>()
+            BookingViewModel(route.carId, RentalPeriod(route.startDay, route.endDay), handle, container.fleet, container.bookCar, container.scanner)
+        }
+    }
+    val status = viewModelFactory {
+        initializer {
+            val route = createSavedStateHandle().toRoute<Destination.Status>()
+            StatusViewModel(route.bookingId, route.accessToken, container.remote)
+        }
+    }
+}
+
+@Composable
+fun RentalNavHost() {
+    val nav = rememberNavController()
+    NavHost(nav, startDestination = Destination.Fleet) {
+        composable<Destination.Fleet> {
+            FleetRoute(onBook = { car, period -> nav.navigate(Destination.Book(car.id, period.startDay, period.endDay)) })
+        }
+        composable<Destination.Book> {
+            BookingRoute(
+                onBack = { nav.popBackStack() },
+                onBooked = { id, token -> nav.navigate(Destination.Status(id, token)) { popUpTo<Destination.Fleet>() } },
+            )
+        }
+        composable<Destination.Status> {
+            StatusRoute(onDone = { nav.popBackStack<Destination.Fleet>(inclusive = false) })
+        }
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { RentalTheme { RentalNavHost() } }
+    }
+}
+
+private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM")
+
+/** "Fri 12 Dec" */
+fun formatDay(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(dayFormat)
