@@ -68,6 +68,13 @@ data class BookRequest(
     val payerPhone: String,
 )
 
+/**
+ * What makes two requests the same checkout: the car, the dates, the permit and the payer. The server refuses an
+ * idempotency key that comes back with a different checkout, so the app starts a new key when any of them changes.
+ */
+fun checkoutOf(carId: String, period: RentalPeriod, permitNumber: String, payerPhone: String): String =
+    listOf(carId, period, PermitNumber.parse(permitNumber)?.value, MobileMoneyNumber.parse(payerPhone)?.e164).joinToString("|")
+
 @Serializable
 data class BookingProblem(val reason: Reason, val message: String) {
     @Serializable

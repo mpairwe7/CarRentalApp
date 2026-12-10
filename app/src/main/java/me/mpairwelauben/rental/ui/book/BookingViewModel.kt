@@ -21,21 +21,22 @@ import me.mpairwelauben.rental.domain.FleetRepository
 import me.mpairwelauben.rental.domain.PermitScanner
 import me.mpairwelauben.rental.shared.BookRequest
 import me.mpairwelauben.rental.shared.RentalPeriod
+import me.mpairwelauben.rental.shared.checkoutOf
 
 /** The driver details last typed, in memory only, so trying another car doesn't mean typing them again. */
 class DriverDraft(var name: String = "", var permit: String = "", var phone: String = "")
 
 /**
- * Idempotency keys of checkouts the rental desk hasn't answered, by car and dates. Coming back to the same car and
- * dates resends the key, so a booking whose reply was lost comes back instead of being refused as taken.
+ * Idempotency keys of checkouts the rental desk hasn't answered, by [checkoutOf]. Coming back with the same car, dates,
+ * permit and phone resends the key, so a booking whose reply was lost comes back instead of being refused as taken.
  */
 class OpenCheckouts {
-    private val keys = ConcurrentHashMap<Pair<String, RentalPeriod>, String>()
+    private val keys = ConcurrentHashMap<String, String>()
 
-    fun key(carId: String, period: RentalPeriod): String = keys.getOrPut(carId to period) { UUID.randomUUID().toString() }
+    fun key(checkout: String): String = keys.getOrPut(checkout) { UUID.randomUUID().toString() }
 
-    fun answered(carId: String, period: RentalPeriod) {
-        keys.remove(carId to period)
+    fun answered(checkout: String) {
+        keys.remove(checkout)
     }
 }
 
@@ -65,10 +66,14 @@ class BookingViewModel(
     )
     val state: StateFlow<BookingState> = _state.asStateFlow()
 
-    /** Kept in saved state, so a retry after the app was killed still sends the same key. */
-    private var checkoutKey: String
-        get() = savedState.get<String>(KEY) ?: checkouts.key(carId, period).also { savedState[KEY] = it }
-        set(value) { savedState[KEY] = value }
+    /** The key and its checkout are in saved state, so a retry after the app was killed still sends the same key. */
+    private fun keyFor(checkout: String): String {
+        val saved = savedState.get<String>(KEY).takeIf { savedState.get<String>(CHECKOUT) == checkout }
+        return saved ?: checkouts.key(checkout).also {
+            savedState[CHECKOUT] = checkout
+            savedState[KEY] = it
+        }
+    }
 
     init {
         viewModelScope.launch { dispatch(BookingMsg.CarLoaded(fleet.fleet.first().cars.find { it.id == carId })) }
@@ -107,15 +112,16 @@ class BookingViewModel(
         val form = _state.value
         dispatch(BookingMsg.Submitted)
         if (!form.canSubmit) return
-        val request = BookRequest(checkoutKey, carId, form.period, form.name.trim(), form.permit, form.phone)
+        val checkout = checkoutOf(carId, period, form.permit, form.phone)
+        val request = BookRequest(keyFor(checkout), carId, period, form.name.trim(), form.permit, form.phone)
         val outcome = appScope.async {
-            bookCar(request).also { if (it != BookingOutcome.Unreachable) checkouts.answered(carId, period) }
+            bookCar(request).also { if (it != BookingOutcome.Unreachable) checkouts.answered(checkout) }
         }
         viewModelScope.launch {
             val msg = when (val result = outcome.await()) {
                 is BookingOutcome.Booked -> BookingMsg.Booked(result.placed)
                 is BookingOutcome.Refused -> {
-                    checkoutKey = checkouts.key(carId, period) // the next attempt is a new checkout
+                    savedState.remove<String>(CHECKOUT) // the next attempt is a new checkout
                     BookingMsg.Refused(result.problem)
                 }
                 BookingOutcome.Unreachable -> BookingMsg.Unreachable
@@ -126,6 +132,7 @@ class BookingViewModel(
 
     private companion object {
         const val KEY = "checkoutKey"
+        const val CHECKOUT = "checkout"
         const val NAME = "name"
         const val PERMIT = "permit"
         const val PHONE = "phone"

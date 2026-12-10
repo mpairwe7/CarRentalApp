@@ -79,7 +79,7 @@ class InMemoryRentalBackend(
     suspend fun book(request: BookRequest): BookResult = mutex.withLock {
         val payer = MobileMoneyNumber.parse(request.payerPhone)
         val permit = PermitNumber.parse(request.permitNumber)
-        val fingerprint = listOf(request.carId, request.period, permit?.value, payer?.e164).joinToString("|")
+        val fingerprint = checkoutOf(request.carId, request.period, request.permitNumber, request.payerPhone)
 
         checkouts[request.idempotencyKey]?.let { (seen, bookingId) ->
             return@withLock if (seen == fingerprint) {
