@@ -9,7 +9,16 @@ import kotlinx.coroutines.test.runTest
 
 class InMemoryRentalBackendTest {
     private var created = 0
-    private val backend = InMemoryRentalBackend(clock = { 0 }, today = { 100 }, newId = { "booking-${++created}" }, newToken = { "token-$created" })
+    private var now = 0L
+    private var day = 100L
+    private val window = 600_000L
+    private val backend = InMemoryRentalBackend(
+        clock = { now },
+        today = { day },
+        newId = { "booking-${++created}" },
+        newToken = { "token-$created" },
+        holdWindowMillis = window,
+    )
 
     private fun request(
         key: String = "k1",
@@ -66,5 +75,42 @@ class InMemoryRentalBackendTest {
         assertIs<BookResult.Rejected>(backend.book(request(key = "b", phone = "0412123456")))
         assertIs<BookResult.Rejected>(backend.book(request(key = "c", period = RentalPeriod(90, 92))))
         assertIs<BookResult.Rejected>(backend.book(BookRequest("d", "rav4", RentalPeriod(100, 101), " ", "UG48217735", "0772123456")))
+    }
+
+    @Test
+    fun anUnpaidHoldStopsBlockingTheCarAfterTheWindow() = runTest {
+        val first = assertIs<BookResult.Booked>(backend.book(request()))
+        now += window
+
+        assertEquals(emptyList(), backend.fleet().busy.getValue("rav4"), "availability ignores the stale hold")
+        assertIs<BookResult.Booked>(backend.book(request(key = "k2")), "another renter can now book those days")
+        assertEquals(BookingStatus.EXPIRED, backend.booking(first.booking.id, first.accessToken)?.status)
+        assertEquals(null, backend.advance(first.booking.id, BookingStatus.CONFIRMED), "a deposit landing late is refused")
+    }
+
+    @Test
+    fun theSweeperExpiresOnlyOverdueHoldsAndTellsTheFeed() = runTest {
+        val overdue = assertIs<BookResult.Booked>(backend.book(request())).booking
+        val confirmed = assertIs<BookResult.Booked>(backend.book(request(key = "k2", carId = "prado"))).booking
+        backend.advance(confirmed.id, BookingStatus.CONFIRMED)
+        now += window
+        val versionBefore = backend.fleet().version
+
+        assertEquals(listOf(overdue.id), backend.expireStaleHolds().map { it.id })
+        assertTrue(backend.fleet().version > versionBefore, "the freed car is announced")
+    }
+
+    @Test
+    fun bookingsCanBeCancelledUntilTheRentalStarts() = runTest {
+        val pending = assertIs<BookResult.Booked>(backend.book(request()))
+        val confirmed = assertIs<BookResult.Booked>(backend.book(request(key = "k2", carId = "prado", period = RentalPeriod(101, 103))))
+        backend.advance(confirmed.booking.id, BookingStatus.CONFIRMED)
+
+        assertIs<CancelResult.Cancelled>(backend.cancel(pending.booking.id, pending.accessToken))
+        assertEquals(emptyList(), backend.fleet().busy.getValue("rav4"), "cancelling frees the car")
+
+        day = 101
+        assertIs<CancelResult.TooLate>(backend.cancel(confirmed.booking.id, confirmed.accessToken), "the rental has started")
+        assertEquals(CancelResult.NotFound, backend.cancel(pending.booking.id, "guessed"))
     }
 }

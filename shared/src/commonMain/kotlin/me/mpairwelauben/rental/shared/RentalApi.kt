@@ -22,6 +22,9 @@ interface RentalRemote {
     suspend fun book(request: BookRequest): PlacedBooking
 
     suspend fun booking(id: String, accessToken: String): Booking
+
+    /** Asks to cancel the booking. Returns it as it now stands: cancelled, or too late to cancel. */
+    suspend fun cancelBooking(id: String, accessToken: String): Booking
 }
 
 class ApiException(val status: Int) : Exception("Server answered HTTP $status")
@@ -47,6 +50,14 @@ class RentalApi(private val client: HttpClient, private val baseUrl: String) : R
     override suspend fun booking(id: String, accessToken: String): Booking =
         client.get("$baseUrl/bookings/$id") { bearerAuth(accessToken) }.expectOk().body()
 
+    override suspend fun cancelBooking(id: String, accessToken: String): Booking {
+        val response = client.post("$baseUrl/bookings/$id/cancel") { bearerAuth(accessToken) }
+        return when (response.status) {
+            HttpStatusCode.OK, HttpStatusCode.Conflict -> response.body()
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
     private fun HttpResponse.expectOk() = also { if (it.status != HttpStatusCode.OK) throw ApiException(it.status.value) }
 }
 
@@ -66,4 +77,10 @@ fun InMemoryRentalBackend.asRemote(): RentalRemote = object : RentalRemote {
 
     override suspend fun booking(id: String, accessToken: String): Booking =
         this@asRemote.booking(id, accessToken) ?: throw ApiException(404)
+
+    override suspend fun cancelBooking(id: String, accessToken: String): Booking = when (val result = cancel(id, accessToken)) {
+        is CancelResult.Cancelled -> result.booking
+        is CancelResult.TooLate -> result.booking
+        CancelResult.NotFound -> throw ApiException(404)
+    }
 }

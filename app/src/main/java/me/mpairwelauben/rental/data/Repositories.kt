@@ -12,9 +12,14 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.tasks.await
+import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.FleetRepository
 import me.mpairwelauben.rental.domain.FleetSnapshot
 import me.mpairwelauben.rental.domain.PermitScanner
+import me.mpairwelauben.rental.domain.SavedBooking
+import me.mpairwelauben.rental.shared.BookRequest
+import me.mpairwelauben.rental.shared.Booking
+import me.mpairwelauben.rental.shared.PlacedBooking
 import me.mpairwelauben.rental.shared.AvailabilityFeed
 import me.mpairwelauben.rental.shared.ConnectionState
 import me.mpairwelauben.rental.shared.FeedUpdate
@@ -48,6 +53,28 @@ class CachedFleetRepository(
         .onEach { if (it is FeedUpdate.Availability) dao.applyAvailability(it.change) }
         .filterIsInstance<FeedUpdate.Connection>()
         .map { it.state }
+}
+
+class RoomBookingRepository(
+    private val remote: RentalRemote,
+    private val dao: RentalDao,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : BookingRepository {
+
+    override val myBookings: Flow<List<SavedBooking>> = dao.observeMyBookings().map { rows ->
+        rows.map { SavedBooking(it.id, it.accessToken, it.carName, RentalPeriod(it.startDay, it.endDay), it.status) }
+    }
+
+    override suspend fun place(request: BookRequest): PlacedBooking = remote.book(request).also { placed ->
+        val b = placed.booking
+        dao.upsertBooking(SavedBookingEntity(b.id, placed.accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+    }
+
+    override suspend fun refresh(id: String, accessToken: String): Booking =
+        remote.booking(id, accessToken).also { dao.updateBookingStatus(it.id, it.status) }
+
+    override suspend fun cancel(id: String, accessToken: String): Booking =
+        remote.cancelBooking(id, accessToken).also { dao.updateBookingStatus(it.id, it.status) }
 }
 
 /** Reads the permit with ML Kit's on-device Latin text recogniser. Works offline once Play services has the model. */

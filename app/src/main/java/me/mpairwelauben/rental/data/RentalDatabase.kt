@@ -10,8 +10,12 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import me.mpairwelauben.rental.shared.AvailabilityChanged
+import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.Car
 import me.mpairwelauben.rental.shared.CarCategory
 import me.mpairwelauben.rental.shared.FleetResponse
@@ -33,6 +37,18 @@ data class CarEntity(
 
 @Entity(tableName = "busy_periods", primaryKeys = ["carId", "startDay"])
 data class BusyEntity(val carId: String, val startDay: Long, val endDay: Long)
+
+/** Bookings made from this phone, so the renter can always get back to them. */
+@Entity(tableName = "my_bookings")
+data class SavedBookingEntity(
+    @PrimaryKey val id: String,
+    val accessToken: String,
+    val carName: String,
+    val startDay: Long,
+    val endDay: Long,
+    val status: BookingStatus,
+    val bookedAt: Long,
+)
 
 fun CarEntity.toCar() = Car(id, name, year, category, seats, transmission, Ugx(dailyRate), branch)
 
@@ -59,6 +75,15 @@ abstract class RentalDao {
     @Insert
     abstract suspend fun insertBusy(periods: List<BusyEntity>)
 
+    @Query("SELECT * FROM my_bookings ORDER BY bookedAt DESC")
+    abstract fun observeMyBookings(): Flow<List<SavedBookingEntity>>
+
+    @Upsert
+    abstract suspend fun upsertBooking(booking: SavedBookingEntity)
+
+    @Query("UPDATE my_bookings SET status = :status WHERE id = :id")
+    abstract suspend fun updateBookingStatus(id: String, status: BookingStatus)
+
     @Transaction
     open suspend fun replaceFleet(fleet: FleetResponse) {
         clearCars()
@@ -77,12 +102,23 @@ abstract class RentalDao {
     }
 }
 
-@Database(entities = [CarEntity::class, BusyEntity::class], version = 1, exportSchema = false)
+/** Version 2 keeps the renter's own bookings. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `my_bookings` (`id` TEXT NOT NULL, `accessToken` TEXT NOT NULL, " +
+                "`carName` TEXT NOT NULL, `startDay` INTEGER NOT NULL, `endDay` INTEGER NOT NULL, " +
+                "`status` TEXT NOT NULL, `bookedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
+@Database(entities = [CarEntity::class, BusyEntity::class, SavedBookingEntity::class], version = 2, exportSchema = true)
 abstract class RentalDatabase : RoomDatabase() {
     abstract fun rental(): RentalDao
 
     companion object {
         fun create(context: Context): RentalDatabase =
-            Room.databaseBuilder(context, RentalDatabase::class.java, "rental.db").build()
+            Room.databaseBuilder(context, RentalDatabase::class.java, "rental.db").addMigrations(MIGRATION_1_2).build()
     }
 }

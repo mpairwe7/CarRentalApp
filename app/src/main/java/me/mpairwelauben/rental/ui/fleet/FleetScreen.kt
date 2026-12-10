@@ -54,7 +54,11 @@ import me.mpairwelauben.rental.ui.formatDay
 private const val DAY_MILLIS = 86_400_000L
 
 @Composable
-fun FleetRoute(onBook: (Car, RentalPeriod) -> Unit, viewModel: FleetViewModel = viewModel(factory = ViewModels.fleet)) {
+fun FleetRoute(
+    onBook: (Car, RentalPeriod) -> Unit,
+    onMyBookings: () -> Unit,
+    viewModel: FleetViewModel = viewModel(factory = ViewModels.fleet),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingDates by rememberSaveable { mutableStateOf(false) }
 
@@ -63,6 +67,7 @@ fun FleetRoute(onBook: (Car, RentalPeriod) -> Unit, viewModel: FleetViewModel = 
         onPickDates = { pickingDates = true },
         onCategory = viewModel::selectCategory,
         onRefresh = viewModel::refresh,
+        onMyBookings = onMyBookings,
         onCar = { row ->
             val period = state.period
             if (period == null) pickingDates = true else if (row.free == true) onBook(row.car, period)
@@ -87,6 +92,7 @@ fun FleetScreen(
     onPickDates: () -> Unit,
     onCategory: (CarCategory?) -> Unit,
     onRefresh: () -> Unit,
+    onMyBookings: () -> Unit,
     onCar: (CarRow) -> Unit,
 ) {
     Scaffold(
@@ -99,6 +105,7 @@ fun FleetScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = onMyBookings) { Text(stringResource(R.string.my_bookings)) }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh))
                     }

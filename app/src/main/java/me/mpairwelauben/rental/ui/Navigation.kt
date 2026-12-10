@@ -21,6 +21,8 @@ import me.mpairwelauben.rental.ui.book.BookingRoute
 import me.mpairwelauben.rental.ui.book.BookingViewModel
 import me.mpairwelauben.rental.ui.fleet.FleetRoute
 import me.mpairwelauben.rental.ui.fleet.FleetViewModel
+import me.mpairwelauben.rental.ui.mybookings.MyBookingsRoute
+import me.mpairwelauben.rental.ui.mybookings.MyBookingsViewModel
 import me.mpairwelauben.rental.ui.status.StatusRoute
 import me.mpairwelauben.rental.ui.status.StatusViewModel
 import me.mpairwelauben.rental.ui.theme.RentalTheme
@@ -34,6 +36,9 @@ sealed interface Destination {
 
     @Serializable
     data class Status(val bookingId: String, val accessToken: String) : Destination
+
+    @Serializable
+    data object MyBookings : Destination
 }
 
 object ViewModels {
@@ -45,10 +50,11 @@ object ViewModels {
             BookingViewModel(route.carId, RentalPeriod(route.startDay, route.endDay), handle, container.fleet, container.bookCar, container.scanner)
         }
     }
+    val myBookings = viewModelFactory { initializer { MyBookingsViewModel(container.bookings) } }
     val status = viewModelFactory {
         initializer {
             val route = createSavedStateHandle().toRoute<Destination.Status>()
-            StatusViewModel(route.bookingId, route.accessToken, container.remote)
+            StatusViewModel(route.bookingId, route.accessToken, container.bookings, container.today)
         }
     }
 }
@@ -58,7 +64,10 @@ fun RentalNavHost() {
     val nav = rememberNavController()
     NavHost(nav, startDestination = Destination.Fleet) {
         composable<Destination.Fleet> {
-            FleetRoute(onBook = { car, period -> nav.navigate(Destination.Book(car.id, period.startDay, period.endDay)) })
+            FleetRoute(
+                onBook = { car, period -> nav.navigate(Destination.Book(car.id, period.startDay, period.endDay)) },
+                onMyBookings = { nav.navigate(Destination.MyBookings) },
+            )
         }
         composable<Destination.Book> {
             BookingRoute(
@@ -68,6 +77,12 @@ fun RentalNavHost() {
         }
         composable<Destination.Status> {
             StatusRoute(onDone = { nav.popBackStack<Destination.Fleet>(inclusive = false) })
+        }
+        composable<Destination.MyBookings> {
+            MyBookingsRoute(
+                onBack = { nav.popBackStack() },
+                onOpen = { id, token -> nav.navigate(Destination.Status(id, token)) },
+            )
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -33,12 +34,12 @@ import me.mpairwelauben.rental.ui.formatDay
 @Composable
 fun StatusRoute(onDone: () -> Unit, viewModel: StatusViewModel = viewModel(factory = ViewModels.status)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    StatusScreen(state, onDone)
+    StatusScreen(state, onDone, viewModel::cancel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatusScreen(state: StatusUiState, onDone: () -> Unit) {
+fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit) {
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.your_booking)) }) }) { padding ->
         val booking = state.booking
         if (booking == null) {
@@ -53,6 +54,7 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit) {
                 BookingStatus.AWAITING_DEPOSIT -> stringResource(R.string.status_awaiting_deposit)
                 BookingStatus.CONFIRMED -> stringResource(R.string.status_confirmed)
                 BookingStatus.DEPOSIT_FAILED -> stringResource(R.string.status_deposit_failed)
+                BookingStatus.EXPIRED -> stringResource(R.string.status_expired)
                 BookingStatus.CANCELLED -> stringResource(R.string.status_cancelled)
             }
             Text(headline, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -64,6 +66,12 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit) {
             Text(stringResource(R.string.booked_for, booking.renterName))
             Text(stringResource(R.string.paid_breakdown, booking.rental.format(), booking.deposit.format()))
 
+            if (state.canCancel || state.cancelling) {
+                OutlinedButton(onClick = onCancel, enabled = state.canCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cancel_booking))
+                }
+            }
+            if (state.cancelFailed) Text(stringResource(R.string.cancel_failed), color = MaterialTheme.colorScheme.error)
             if (booking.status != BookingStatus.AWAITING_DEPOSIT) {
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.back_to_cars)) }
             }

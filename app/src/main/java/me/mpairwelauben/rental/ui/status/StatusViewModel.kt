@@ -4,28 +4,54 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.BookingStatus
-import me.mpairwelauben.rental.shared.RentalRemote
 import me.mpairwelauben.rental.shared.backoffDelayMillis
 
-data class StatusUiState(val booking: Booking? = null, val offline: Boolean = false)
+data class StatusUiState(
+    val booking: Booking? = null,
+    val offline: Boolean = false,
+    val cancelling: Boolean = false,
+    val cancelFailed: Boolean = false,
+    val today: Long = 0,
+) {
+    /** Matches the server rule: awaiting the deposit, or confirmed and not yet started. */
+    val canCancel: Boolean
+        get() = !cancelling && booking != null && (
+            booking.status == BookingStatus.AWAITING_DEPOSIT ||
+                (booking.status == BookingStatus.CONFIRMED && booking.period.startDay > today)
+            )
+}
 
 /**
  * Polls the booking until the deposit settles. A short wait like this doesn't justify a WebSocket:
  * a few small requests, then it stops by itself.
  */
-class StatusViewModel(bookingId: String, accessToken: String, remote: RentalRemote, pollMillis: Long = 3_000) : ViewModel() {
-    val state: StateFlow<StatusUiState> = flow {
+class StatusViewModel(
+    private val bookingId: String,
+    private val accessToken: String,
+    private val bookings: BookingRepository,
+    private val today: () -> Long,
+    pollMillis: Long = 3_000,
+) : ViewModel() {
+    private data class Cancel(val running: Boolean = false, val failed: Boolean = false, val result: Booking? = null)
+
+    private val cancel = MutableStateFlow(Cancel())
+
+    private val polling = flow {
         var failures = 0
         var latest: Booking? = null
         while (true) {
             try {
-                val booking = remote.booking(bookingId, accessToken)
+                val booking = bookings.refresh(bookingId, accessToken)
                 latest = booking
                 failures = 0
                 emit(StatusUiState(booking))
@@ -38,5 +64,28 @@ class StatusViewModel(bookingId: String, accessToken: String, remote: RentalRemo
                 delay(backoffDelayMillis(failures++))
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatusUiState())
+    }
+
+    val state: StateFlow<StatusUiState> = combine(polling, cancel) { polled, cancel ->
+        polled.copy(
+            booking = cancel.result ?: polled.booking,
+            cancelling = cancel.running,
+            cancelFailed = cancel.failed,
+            today = today(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatusUiState(today = today()))
+
+    fun cancel() {
+        if (cancel.value.running) return
+        cancel.value = Cancel(running = true)
+        viewModelScope.launch {
+            cancel.value = try {
+                Cancel(result = bookings.cancel(bookingId, accessToken))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Cancel(failed = true)
+            }
+        }
+    }
 }

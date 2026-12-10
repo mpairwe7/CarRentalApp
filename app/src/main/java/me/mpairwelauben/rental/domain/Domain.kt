@@ -5,15 +5,38 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import me.mpairwelauben.rental.shared.BookRequest
+import me.mpairwelauben.rental.shared.Booking
+import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.PlacedBooking
 import me.mpairwelauben.rental.shared.BookingRejected
 import me.mpairwelauben.rental.shared.Car
 import me.mpairwelauben.rental.shared.ConnectionState
 import me.mpairwelauben.rental.shared.RentalPeriod
-import me.mpairwelauben.rental.shared.RentalRemote
 import me.mpairwelauben.rental.shared.backoffDelayMillis
 
 data class FleetSnapshot(val cars: List<Car>, val busy: Map<String, List<RentalPeriod>>)
+
+/** A booking made from this phone, with the token needed to read or cancel it. */
+data class SavedBooking(
+    val id: String,
+    val accessToken: String,
+    val carName: String,
+    val period: RentalPeriod,
+    val status: BookingStatus,
+)
+
+interface BookingRepository {
+    val myBookings: Flow<List<SavedBooking>>
+
+    /** Books and keeps the booking on the phone. Throws [BookingRejected] or a network error. */
+    suspend fun place(request: BookRequest): PlacedBooking
+
+    /** Fetches the latest status and saves it. */
+    suspend fun refresh(id: String, accessToken: String): Booking
+
+    /** Asks to cancel and saves the result, which is the booking as it now stands. */
+    suspend fun cancel(id: String, accessToken: String): Booking
+}
 
 interface FleetRepository {
     val fleet: Flow<FleetSnapshot>
@@ -36,7 +59,7 @@ sealed interface BookingOutcome {
 
 /** Books a car, retrying network failures with the same idempotency key so a retry can't book twice. */
 class BookCarUseCase(
-    private val remote: RentalRemote,
+    private val bookings: BookingRepository,
     private val maxAttempts: Int = 3,
     private val waitBeforeRetry: suspend (attempt: Int) -> Unit = { delay(backoffDelayMillis(it)) },
 ) {
@@ -44,7 +67,7 @@ class BookCarUseCase(
         var failures = 0
         while (true) {
             try {
-                return BookingOutcome.Booked(remote.book(request))
+                return BookingOutcome.Booked(bookings.place(request))
             } catch (e: BookingRejected) {
                 return BookingOutcome.Refused(e.problem.message)
             } catch (e: CancellationException) {
