@@ -8,7 +8,7 @@ import me.mpairwelauben.rental.shared.BookingStatus
 
 /** In-memory stand-in for Room. It inherits the real replaceFleet, applyAvailability and saveBookingStatus logic. */
 class FakeRentalDao : RentalDao() {
-    /** Makes saving a new booking fail, as a full disk would. */
+    /** Makes saving bookings and their statuses fail, as a full disk would. */
     var failBookingWrites = false
 
     private val cars = MutableStateFlow<List<CarEntity>>(emptyList())
@@ -31,6 +31,7 @@ class FakeRentalDao : RentalDao() {
     }
     override suspend fun bookingStatus(id: String): BookingStatus? = myBookings.value[id]?.status
     override suspend fun updateBookingStatus(id: String, status: BookingStatus) {
+        if (failBookingWrites) throw IOException("disk full")
         myBookings.value[id]?.let { myBookings.value += id to it.copy(status = status) }
     }
 }

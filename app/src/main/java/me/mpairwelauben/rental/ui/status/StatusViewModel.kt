@@ -95,8 +95,23 @@ class StatusViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Cancel(failed = true)
+                reconcileAfterFailedCancel()
             }
         }
+    }
+
+    /**
+     * The reply may have been lost after the server cancelled, and polling has stopped for a confirmed booking.
+     * Ask for the status once: report failure only if the booking still holds the car, or the server can't be reached.
+     */
+    private suspend fun reconcileAfterFailedCancel(): Cancel {
+        val now = try {
+            bookings.refresh(bookingId, accessToken)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return Cancel(failed = now == null || now.status.holdsCar, result = now)
     }
 }

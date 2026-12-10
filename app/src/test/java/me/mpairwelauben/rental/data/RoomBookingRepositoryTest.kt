@@ -1,5 +1,6 @@
 package me.mpairwelauben.rental.data
 
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
@@ -8,6 +9,7 @@ import me.mpairwelauben.rental.shared.BookRequest
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.InMemoryRentalBackend
 import me.mpairwelauben.rental.shared.RentalPeriod
+import me.mpairwelauben.rental.shared.RentalRemote
 import me.mpairwelauben.rental.shared.asRemote
 import org.junit.Test
 
@@ -73,5 +75,36 @@ class RoomBookingRepositoryTest {
         repository.refreshSaved()
 
         assertEquals(BookingStatus.EXPIRED, repository.myBookings.first().single().status)
+    }
+
+    @Test
+    fun `the server's answer still comes back when saving its status fails`() = runTest {
+        repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
+        dao.failBookingWrites = true
+
+        assertEquals(BookingStatus.CONFIRMED, repository.refresh("b1", "t1").status)
+        assertEquals(BookingStatus.CANCELLED, repository.cancel("b1", "t1").status)
+    }
+
+    @Test
+    fun `one failed request doesn't stop My bookings refreshing the rest`() = runTest {
+        var now = 0L
+        var ids = 0
+        val backend = InMemoryRentalBackend(clock = { now }, today = { 100 }, newId = { "b${++ids}" }, newToken = { "t$ids" })
+        val remote = backend.asRemote()
+        val flaky = object : RentalRemote by remote {
+            override suspend fun booking(id: String, accessToken: String) =
+                if (id == "b2") throw IOException("connection reset") else remote.booking(id, accessToken)
+        }
+        val repository = RoomBookingRepository(flaky, dao, clock = { ids.toLong() })
+        repository.place(request)
+        repository.place(request.copy(idempotencyKey = "k2", carId = "prado"))
+        now = InMemoryRentalBackend.DEFAULT_HOLD_WINDOW_MILLIS
+
+        repository.refreshSaved() // newest first, so the failing b2 comes before b1
+
+        val statuses = repository.myBookings.first().associate { it.id to it.status }
+        assertEquals(mapOf("b1" to BookingStatus.EXPIRED, "b2" to BookingStatus.AWAITING_DEPOSIT), statuses)
     }
 }

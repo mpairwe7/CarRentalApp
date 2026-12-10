@@ -30,13 +30,15 @@ Review date: 10 December 2026. Method: [audit-prompt.md](audit-prompt.md). Every
 
 **Phase 1.** Hold expiry, cancel, saved bookings and My bookings. Tests: 29 → 35, all passing, including expiry in availability, on read and by sweeper, refusing a late deposit, cancel before and after the start day, and the saved booking list.
 
-**Review hardening.** Code review of this work found more gaps, now fixed with tests (35 → 41):
+**Review hardening.** Code review of this work found more gaps, now fixed with tests (35 → 44):
 - A clock stepping back could revive an expired hold after another renter had booked over it; overdue holds are now stored as expired before a new booking is accepted.
 - If saving a new booking on the phone failed, the app retried and then dropped a booking the server had accepted; the renter now reaches its status screen either way.
 - A late poll reply could move a saved booking back from cancelled to confirmed; saved statuses now only move forward along the booking rules.
 - My bookings showed stale statuses until each booking was opened; it now refreshes them when it opens, and keeps the saved ones offline.
 - A cancellation refused by the server (its day had reached the start day) showed nothing; it now explains and hides the button. A cancellation whose reply was lost stops showing an error once the server confirms it.
 - The status screen showed only a spinner when its first load failed; it now says it is offline.
+- A failed status write on the phone no longer hides the server's answer, and one failed request no longer stops My bookings refreshing the rest.
+- When a cancel reply is lost, the app asks for the status once before reporting failure, so a confirmed booking that was in fact cancelled shows as cancelled.
 
 **Phase 2.** API 36, backup exclusions, announced errors. Lint: 0 errors. The unbundled ML Kit library adds no native code; the only native library (Compose graphics path) is 16 KB aligned on every ABI.
 

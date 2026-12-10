@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -42,8 +41,9 @@ class StatusViewModelTest {
         StatusViewModel("b1", "t1", bookings, today = { 100 }, pollMillis = 1_000)
 
     @Test
-    fun `a cancellation whose reply was lost stops showing an error once the server confirms it`() = runTest {
+    fun `a cancellation whose reply was lost shows as cancelled, even once polling has stopped`() = runTest {
         repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
         val lostReply = object : BookingRepository by repository {
             override suspend fun cancel(id: String, accessToken: String): Booking {
                 repository.cancel(id, accessToken)
@@ -54,11 +54,29 @@ class StatusViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
         viewModel.cancel()
-        assertTrue(viewModel.state.value.cancelFailed)
 
-        advanceTimeBy(1_001) // the next poll
         assertEquals(BookingStatus.CANCELLED, viewModel.state.value.booking?.status)
         assertFalse(viewModel.state.value.cancelFailed)
+    }
+
+    @Test
+    fun `a cancellation that can't reach the server says so and keeps the button`() = runTest {
+        repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
+        var offline = false
+        val network = object : BookingRepository by repository {
+            override suspend fun refresh(id: String, accessToken: String): Booking =
+                if (offline) throw IOException("no network") else repository.refresh(id, accessToken)
+            override suspend fun cancel(id: String, accessToken: String): Booking = throw IOException("no network")
+        }
+        val viewModel = viewModel(network)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        offline = true
+
+        viewModel.cancel()
+
+        assertTrue(viewModel.state.value.cancelFailed)
+        assertTrue(viewModel.state.value.canCancel, "the renter can try again")
     }
 
     @Test

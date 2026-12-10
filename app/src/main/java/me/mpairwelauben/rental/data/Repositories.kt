@@ -71,30 +71,32 @@ class RoomBookingRepository(
         // The server has the booking now. If saving it here fails (a full disk), the renter still goes on to
         // its status screen with the token in hand; it just isn't listed in My bookings. Letting the error out
         // would make the caller retry, which can only fail the same way, and then drop the booking.
-        try {
+        quietly {
             dao.upsertBooking(SavedBookingEntity(b.id, placed.accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+        }
+    }
+
+    // The saved status only feeds My bookings, so failing to write it never hides the server's answer.
+    override suspend fun refresh(id: String, accessToken: String): Booking =
+        remote.booking(id, accessToken).also { quietly { dao.saveBookingStatus(it.id, it.status) } }
+
+    override suspend fun refreshSaved() = quietly {
+        // Only bookings that still hold a car can change; the rest are final. A failed request keeps that
+        // booking's saved status and moves on, so one dropped request doesn't leave the rest stale.
+        dao.observeMyBookings().first().filter { it.status.holdsCar }.forEach { quietly { refresh(it.id, it.accessToken) } }
+    }
+
+    override suspend fun cancel(id: String, accessToken: String): Booking =
+        remote.cancelBooking(id, accessToken).also { quietly { dao.saveBookingStatus(it.id, it.status) } }
+
+    private suspend fun quietly(step: suspend () -> Unit) {
+        try {
+            step()
         } catch (e: CancellationException) {
             throw e
         } catch (ignored: Exception) {
         }
     }
-
-    override suspend fun refresh(id: String, accessToken: String): Booking =
-        remote.booking(id, accessToken).also { dao.saveBookingStatus(it.id, it.status) }
-
-    override suspend fun refreshSaved() {
-        try {
-            // Only bookings that still hold a car can change; the rest are final.
-            dao.observeMyBookings().first().filter { it.status.holdsCar }.forEach { refresh(it.id, it.accessToken) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (offline: Exception) {
-            // Keep the saved statuses; the list still works offline.
-        }
-    }
-
-    override suspend fun cancel(id: String, accessToken: String): Booking =
-        remote.cancelBooking(id, accessToken).also { dao.saveBookingStatus(it.id, it.status) }
 }
 
 /** Reads the permit with ML Kit's on-device Latin text recogniser. Works offline once Play services has the model. */
