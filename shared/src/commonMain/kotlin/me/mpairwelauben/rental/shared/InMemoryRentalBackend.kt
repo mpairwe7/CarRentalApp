@@ -93,7 +93,7 @@ class InMemoryRentalBackend(
         val period = RentalPeriod.of(request.period.startDay, request.period.endDay, today())
             ?: return@withLock invalid("Choose 1 to ${RentalPeriod.MAX_DAYS} days, starting today or later")
         val name = request.renterName.trim()
-        if (name.length !in 2..60) return@withLock invalid("Enter the driver's full name")
+        if (!RenterName.isValid(name)) return@withLock invalid("Enter the driver's full name")
         if (permit == null) return@withLock invalid("Enter a valid driving permit number")
         if (payer == null) return@withLock invalid("Enter an MTN or Airtel Uganda number")
         // Store overdue holds on this car as EXPIRED before booking over them. Otherwise a clock that steps
@@ -108,9 +108,11 @@ class InMemoryRentalBackend(
         }
 
         val quote = Pricing.quote(car, period)
+        val now = clock()
         val booking = Booking(
             newId(), car.id, car.name, period, name, permit.value, payer.e164,
-            quote.rental, quote.deposit, BookingStatus.AWAITING_DEPOSIT, clock(),
+            quote.rental, quote.deposit, BookingStatus.AWAITING_DEPOSIT, now,
+            branch = car.branch, holdExpiresAt = now + holdWindowMillis,
         )
         val token = newToken()
         bookings[booking.id] = booking

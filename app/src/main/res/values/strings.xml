@@ -7,15 +7,17 @@
     <string name="offline_retrying">Offline · retrying in %1$ds</string>
     <string name="showing_saved_fleet">Offline · showing the saved fleet</string>
     <string name="choose_dates">Choose your dates</string>
-    <string name="dates_chosen">%1$s → %2$s · %3$d days</string>
     <string name="all_cars">All</string>
     <string name="no_cars">No cars match. Try another category.</string>
+    <string name="no_cars_available">No cars are available right now.</string>
+    <string name="fleet_unavailable_offline">Couldn\'t load the cars. Check your connection and try again.</string>
+    <string name="retry">Try again</string>
+    <string name="dates_return_same_day">Pick a return day after the pickup day. A one-day rental is returned the next day.</string>
     <string name="automatic">Automatic</string>
     <string name="manual">Manual</string>
-    <string name="car_details">%1$s · %2$d seats · %3$s · %4$s</string>
+    <string name="car_details">%1$s · %2$s · %3$s · %4$s</string>
     <string name="available">Available for your dates</string>
     <string name="taken_for_dates">Already booked for some of these days</string>
-    <string name="for_days">for %1$d days</string>
     <string name="per_day">per day</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
@@ -30,13 +32,20 @@
     <string name="phone_hint">MTN MoMo or Airtel Money</string>
     <string name="pay_now">Pay %1$s now</string>
     <string name="deposit_note">You\'ll approve the payment on your phone. The deposit is returned when the car comes back.</string>
-    <string name="rental_days">Rental, %1$d days</string>
     <string name="weekly_discount">Weekly discount</string>
     <string name="refundable_deposit">Refundable deposit</string>
     <string name="due_now">Due now</string>
     <string name="notice_car_gone">This car is no longer in the fleet. Go back and pick another.</string>
     <string name="notice_no_permit">Couldn\'t find a permit number in that photo. Type it instead.</string>
     <string name="notice_scan_failed">Couldn\'t read that photo. Type the number instead.</string>
+    <plurals name="error_name">
+        <item quantity="one">Enter the driver\'s full name, as on the permit, in up to %1$d character</item>
+        <item quantity="other">Enter the driver\'s full name, as on the permit, in up to %1$d characters</item>
+    </plurals>
+    <string name="error_permit">Enter the 6 to 12 letters and numbers from the permit</string>
+    <string name="error_phone">Enter an MTN or Airtel Uganda number, like 0772 123456</string>
+    <string name="notice_car_taken">%1$s was just booked for some of these days. Choose another car or other dates; your details stay filled in.</string>
+    <string name="choose_another_car">Choose another car</string>
     <string name="notice_unreachable">Couldn\'t reach the rental desk. Check your connection and try again; you won\'t be charged twice.</string>
     <string name="your_booking">Your booking</string>
     <string name="status_awaiting_deposit">Approve the payment on your phone</string>
@@ -44,6 +53,12 @@
     <string name="status_deposit_failed">The payment was declined and the car was released</string>
     <string name="status_expired">The payment wasn\'t approved in time, so the car was released. No money was taken.</string>
     <string name="cancel_booking">Cancel booking</string>
+    <string name="cancel_confirm_title">Cancel this booking?</string>
+    <string name="cancel_confirm_awaiting">The car goes back to other renters. If the payment prompt is still on your phone, don\'t approve it.</string>
+    <string name="cancel_confirm_confirmed">The car goes back to other renters. Ask the branch about your payment, and give them booking reference %1$s.</string>
+    <string name="keep_booking">Keep booking</string>
+    <string name="booking_reference">Booking reference %1$s</string>
+    <string name="pay_by">Approve by %1$s. After that the car is released and no money is taken.</string>
     <string name="cancel_failed">Couldn\'t cancel. Check your connection and try again.</string>
     <string name="not_saved_on_phone">Your booking is safe, but this phone couldn\'t save it, so it isn\'t in My bookings yet. Keep this screen open while we try again, and free up storage if your phone is full.</string>
     <string name="cancel_refused">This booking can no longer be cancelled in the app, because the rental has started. Contact the branch.</string>
@@ -59,4 +74,32 @@
     <string name="booked_for">Driver: %1$s</string>
     <string name="paid_breakdown">Rental %1$s · deposit %2$s</string>
     <string name="back_to_cars">Back to cars</string>
+    <string name="loading_cars">Loading cars</string>
+    <string name="loading_booking">Loading your booking</string>
+    <string name="reading_permit">Reading the permit photo</string>
+    <string name="sending_booking">Sending your booking</string>
+    <string name="permit_scanned">Read from your photo. Check it matches your permit.</string>
+    <string name="action_book">book this car</string>
+    <string name="action_choose_dates">choose your dates</string>
+    <string name="action_open_booking">open this booking</string>
+    <plurals name="dates_chosen">
+        <item quantity="one">%1$s to %2$s · %3$d day</item>
+        <item quantity="other">%1$s to %2$s · %3$d days</item>
+    </plurals>
+    <plurals name="for_days">
+        <item quantity="one">for %1$d day</item>
+        <item quantity="other">for %1$d days</item>
+    </plurals>
+    <plurals name="rental_days">
+        <item quantity="one">Rental, %1$d day</item>
+        <item quantity="other">Rental, %1$d days</item>
+    </plurals>
+    <plurals name="dates_too_long">
+        <item quantity="one">Rentals can be up to %1$d day. For longer, book again from the return day.</item>
+        <item quantity="other">Rentals can be up to %1$d days. For longer, book again from the return day.</item>
+    </plurals>
+    <plurals name="seats">
+        <item quantity="one">%1$d seat</item>
+        <item quantity="other">%1$d seats</item>
+    </plurals>
 </resources>

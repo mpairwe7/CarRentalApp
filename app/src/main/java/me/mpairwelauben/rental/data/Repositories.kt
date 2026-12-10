@@ -5,6 +5,7 @@ import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -69,6 +70,7 @@ class RoomBookingRepository(
     // The server has the booking now. If saving it here fails (a full disk), the renter still goes on to its
     // status screen with the token in hand, which warns that it isn't in My bookings; each status check there
     // saves it again. Letting the error out would make the caller retry, then drop the booking.
+    // A renter who has already left that screen has no token in hand, so the unwritten booking waits in [unsaved].
     override suspend fun place(request: BookRequest): PlacedBooking =
         remote.book(request).also { save(it.booking, it.accessToken) }
 
@@ -76,6 +78,7 @@ class RoomBookingRepository(
         remote.booking(id, accessToken).also { save(it, accessToken) }
 
     override suspend fun refreshSaved() = quietly {
+        unsaved.values.toList().forEach { (booking, accessToken) -> save(booking, accessToken) }
         // Only bookings that still hold a car can change; the rest are final. A failed request keeps that
         // booking's saved status and moves on, so one dropped request doesn't leave the rest stale.
         dao.observeMyBookings().first().filter { it.status.holdsCar }.forEach { quietly { refresh(it.id, it.accessToken) } }
@@ -84,9 +87,19 @@ class RoomBookingRepository(
     override suspend fun cancel(id: String, accessToken: String): Booking =
         remote.cancelBooking(id, accessToken).also { save(it, accessToken) }
 
+    /** The server's latest copy of each booking that couldn't be written, with its token, until a write succeeds. */
+    private val unsaved = ConcurrentHashMap<String, Pair<Booking, String>>()
+
     /** The saved copy only feeds My bookings, so failing to write it never hides the server's answer. */
-    private suspend fun save(b: Booking, accessToken: String) = quietly {
-        dao.saveBooking(SavedBookingEntity(b.id, accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+    private suspend fun save(b: Booking, accessToken: String) {
+        try {
+            dao.saveBooking(SavedBookingEntity(b.id, accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+            unsaved.remove(b.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            unsaved[b.id] = b to accessToken
+        }
     }
 
     private suspend fun quietly(step: suspend () -> Unit) {
