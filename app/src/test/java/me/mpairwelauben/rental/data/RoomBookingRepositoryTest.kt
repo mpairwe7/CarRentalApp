@@ -107,4 +107,16 @@ class RoomBookingRepositoryTest {
         val statuses = repository.myBookings.first().associate { it.id to it.status }
         assertEquals(mapOf("b1" to BookingStatus.EXPIRED, "b2" to BookingStatus.AWAITING_DEPOSIT), statuses)
     }
+
+    @Test
+    fun `a booking whose first save failed is saved by the next status check once storage recovers`() = runTest {
+        dao.failBookingWrites = true
+        repository.place(request)
+        assertTrue(repository.myBookings.first().isEmpty())
+
+        dao.failBookingWrites = false
+        repository.refresh("b1", "t1")
+
+        assertEquals(listOf("b1" to "t1"), repository.myBookings.first().map { it.id to it.accessToken })
+    }
 }

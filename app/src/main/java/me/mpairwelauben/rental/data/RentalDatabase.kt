@@ -98,6 +98,16 @@ abstract class RentalDao {
         if (BookingFlow.canMove(saved, status)) updateBookingStatus(id, status)
     }
 
+    /** Saves the server's copy of a booking: adds it if no earlier save succeeded, otherwise as [saveBookingStatus]. */
+    @Transaction
+    open suspend fun saveBooking(booking: SavedBookingEntity) {
+        val saved = bookingStatus(booking.id)
+        when {
+            saved == null -> upsertBooking(booking)
+            BookingFlow.canMove(saved, booking.status) -> updateBookingStatus(booking.id, booking.status)
+        }
+    }
+
     @Transaction
     open suspend fun replaceFleet(fleet: FleetResponse) {
         clearCars()

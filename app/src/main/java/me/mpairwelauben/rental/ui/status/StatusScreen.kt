@@ -73,6 +73,13 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
             Text(stringResource(R.string.dates_chosen, formatDay(booking.period.startDay), formatDay(booking.period.endDay), booking.period.days))
             Text(stringResource(R.string.booked_for, booking.renterName))
             Text(stringResource(R.string.paid_breakdown, booking.rental.format(), booking.deposit.format()))
+            if (!state.savedOnPhone) {
+                Text(
+                    stringResource(R.string.not_saved_on_phone),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
 
             if (state.canCancel || state.cancelling) {
                 OutlinedButton(onClick = onCancel, enabled = state.canCancel, modifier = Modifier.fillMaxWidth()) {

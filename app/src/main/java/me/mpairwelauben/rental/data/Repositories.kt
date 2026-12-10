@@ -66,19 +66,14 @@ class RoomBookingRepository(
         rows.map { SavedBooking(it.id, it.accessToken, it.carName, RentalPeriod(it.startDay, it.endDay), it.status) }
     }
 
-    override suspend fun place(request: BookRequest): PlacedBooking = remote.book(request).also { placed ->
-        val b = placed.booking
-        // The server has the booking now. If saving it here fails (a full disk), the renter still goes on to
-        // its status screen with the token in hand; it just isn't listed in My bookings. Letting the error out
-        // would make the caller retry, which can only fail the same way, and then drop the booking.
-        quietly {
-            dao.upsertBooking(SavedBookingEntity(b.id, placed.accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
-        }
-    }
+    // The server has the booking now. If saving it here fails (a full disk), the renter still goes on to its
+    // status screen with the token in hand, which warns that it isn't in My bookings; each status check there
+    // saves it again. Letting the error out would make the caller retry, then drop the booking.
+    override suspend fun place(request: BookRequest): PlacedBooking =
+        remote.book(request).also { save(it.booking, it.accessToken) }
 
-    // The saved status only feeds My bookings, so failing to write it never hides the server's answer.
     override suspend fun refresh(id: String, accessToken: String): Booking =
-        remote.booking(id, accessToken).also { quietly { dao.saveBookingStatus(it.id, it.status) } }
+        remote.booking(id, accessToken).also { save(it, accessToken) }
 
     override suspend fun refreshSaved() = quietly {
         // Only bookings that still hold a car can change; the rest are final. A failed request keeps that
@@ -87,7 +82,12 @@ class RoomBookingRepository(
     }
 
     override suspend fun cancel(id: String, accessToken: String): Booking =
-        remote.cancelBooking(id, accessToken).also { quietly { dao.saveBookingStatus(it.id, it.status) } }
+        remote.cancelBooking(id, accessToken).also { save(it, accessToken) }
+
+    /** The saved copy only feeds My bookings, so failing to write it never hides the server's answer. */
+    private suspend fun save(b: Booking, accessToken: String) = quietly {
+        dao.saveBooking(SavedBookingEntity(b.id, accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+    }
 
     private suspend fun quietly(step: suspend () -> Unit) {
         try {

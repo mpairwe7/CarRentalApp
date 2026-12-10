@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -28,7 +29,8 @@ import org.junit.Test
 class StatusViewModelTest {
     private var serverDay = 100L
     private val backend = InMemoryRentalBackend(clock = { 0 }, today = { serverDay }, newId = { "b1" }, newToken = { "t1" })
-    private val repository = RoomBookingRepository(backend.asRemote(), FakeRentalDao(), clock = { 0 })
+    private val dao = FakeRentalDao()
+    private val repository = RoomBookingRepository(backend.asRemote(), dao, clock = { 0 })
     private val request = BookRequest("k1", "rav4", RentalPeriod(101, 103), "Sarah Nakato", "UG48217735", "0772123456")
 
     @Before
@@ -93,5 +95,19 @@ class StatusViewModelTest {
         assertTrue(viewModel.state.value.cancelRefused)
         assertFalse(viewModel.state.value.canCancel)
         assertEquals(BookingStatus.CONFIRMED, viewModel.state.value.booking?.status)
+    }
+
+    @Test
+    fun `warns while the phone couldn't save the booking, until a status check saves it`() = runTest {
+        dao.failBookingWrites = true
+        repository.place(request)
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        assertFalse(viewModel.state.value.savedOnPhone)
+
+        dao.failBookingWrites = false
+        advanceTimeBy(1_001) // the next poll
+
+        assertTrue(viewModel.state.value.savedOnPhone)
     }
 }

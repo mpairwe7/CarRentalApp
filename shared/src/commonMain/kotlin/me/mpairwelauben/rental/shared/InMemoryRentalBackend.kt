@@ -28,7 +28,8 @@ sealed interface CancelResult {
  *
  * A booking whose deposit isn't approved within [holdWindowMillis] stops holding the car. Availability and
  * every read apply the expiry lazily, so a renter is never blocked by a sweeper that hasn't run yet;
- * [expireStaleHolds] only tells live screens.
+ * [expireStaleHolds] only tells live screens. Expiry is always stored before availability is worked out, and
+ * availability counts stored statuses only, so a hold is never free and current at once, whatever the clock does.
  */
 class InMemoryRentalBackend(
     private val fleet: List<Car> = SampleFleet.cars,
@@ -50,6 +51,7 @@ class InMemoryRentalBackend(
     val subscribers: StateFlow<Int> = changes.subscriptionCount
 
     suspend fun fleet(): FleetResponse = mutex.withLock {
+        bookings.keys.toList().forEach { current(it) }
         FleetResponse(fleet, fleet.associate { it.id to busyFor(it.id) }, changeCount)
     }
 
@@ -95,7 +97,8 @@ class InMemoryRentalBackend(
         if (permit == null) return@withLock invalid("Enter a valid driving permit number")
         if (payer == null) return@withLock invalid("Enter an MTN or Airtel Uganda number")
         // Store overdue holds on this car as EXPIRED before booking over them. Otherwise a clock that steps
-        // back could make the old hold current again, and both bookings could be confirmed.
+        // back could make the old hold current again, and both bookings could be confirmed. A hold that lapses
+        // after this point still counts as busy below, because availability reads stored statuses only.
         bookings.values.filter { it.carId == car.id }.map { it.id }.forEach { current(it) }
         if (busyFor(car.id).any { it.overlaps(period) }) {
             return@withLock rejected(
@@ -143,7 +146,7 @@ class InMemoryRentalBackend(
     }
 
     private fun busyFor(carId: String): List<RentalPeriod> =
-        bookings.values.filter { it.carId == carId && it.status.holdsCar && !isStale(it) }.map { it.period }.sortedBy { it.startDay }
+        bookings.values.filter { it.carId == carId && it.status.holdsCar }.map { it.period }.sortedBy { it.startDay }
 
     private fun invalid(message: String) = rejected(BookingProblem.Reason.INVALID_BOOKING, message)
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.mpairwelauben.rental.domain.BookingRepository
@@ -23,6 +24,8 @@ data class StatusUiState(
     val cancelFailed: Boolean = false,
     /** The server said no, for example because its day has reached the start day while the phone's hasn't. */
     val cancelRefused: Boolean = false,
+    /** False while the phone couldn't save this booking (a full disk), so it is missing from My bookings. */
+    val savedOnPhone: Boolean = true,
     val today: Long = 0,
 ) {
     /** Matches the server rule: awaiting the deposit, or confirmed and not yet started. */
@@ -73,7 +76,9 @@ class StatusViewModel(
         }
     }
 
-    val state: StateFlow<StatusUiState> = combine(polling, cancel) { polled, cancel ->
+    private val savedOnPhone = bookings.myBookings.map { saved -> saved.any { it.id == bookingId } }
+
+    val state: StateFlow<StatusUiState> = combine(polling, cancel, savedOnPhone) { polled, cancel, savedOnPhone ->
         val booking = cancel.result ?: polled.booking
         polled.copy(
             booking = booking,
@@ -81,6 +86,7 @@ class StatusViewModel(
             // A lost reply can hide a cancellation that went through. Once the server shows it, there's no error.
             cancelFailed = cancel.failed && booking?.status != BookingStatus.CANCELLED,
             cancelRefused = cancel.refused,
+            savedOnPhone = savedOnPhone,
             today = today(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatusUiState(today = today()))

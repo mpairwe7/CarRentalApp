@@ -10,10 +10,13 @@ import kotlinx.coroutines.test.runTest
 class InMemoryRentalBackendTest {
     private var created = 0
     private var now = 0L
+
+    /** When true, every clock read moves time on by 1 ms, so two checks in one call see different times. */
+    private var ticking = false
     private var day = 100L
     private val window = 600_000L
     private val backend = InMemoryRentalBackend(
-        clock = { now },
+        clock = { now.also { if (ticking) now++ } },
         today = { day },
         newId = { "booking-${++created}" },
         newToken = { "token-$created" },
@@ -93,8 +96,8 @@ class InMemoryRentalBackendTest {
         val overdue = assertIs<BookResult.Booked>(backend.book(request())).booking
         val confirmed = assertIs<BookResult.Booked>(backend.book(request(key = "k2", carId = "prado"))).booking
         backend.advance(confirmed.id, BookingStatus.CONFIRMED)
-        now += window
         val versionBefore = backend.fleet().version
+        now += window
 
         assertEquals(listOf(overdue.id), backend.expireStaleHolds().map { it.id })
         assertTrue(backend.fleet().version > versionBefore, "the freed car is announced")
@@ -123,5 +126,19 @@ class InMemoryRentalBackendTest {
         now = window - 1 // the server's wall clock is corrected backwards
         assertEquals(null, backend.advance(first.id, BookingStatus.CONFIRMED), "the old hold can't be confirmed")
         assertEquals(BookingStatus.CONFIRMED, backend.advance(second.id, BookingStatus.CONFIRMED)?.status)
+    }
+
+    @Test
+    fun aHoldThatLapsesWhileABookingIsCheckedIsNeverConfirmedTwice() = runTest {
+        val first = assertIs<BookResult.Booked>(backend.book(request())).booking
+        now = window - 1
+        ticking = true // current at the first look, overdue by the next one
+        val second = backend.book(request(key = "k2", phone = "0701234567"))
+        ticking = false
+        now = window - 2 // then the server's clock steps back
+
+        val firstConfirmed = backend.advance(first.id, BookingStatus.CONFIRMED) != null
+        val secondConfirmed = (second as? BookResult.Booked)?.let { backend.advance(it.booking.id, BookingStatus.CONFIRMED) } != null
+        assertFalse(firstConfirmed && secondConfirmed, "one car, one confirmed booking for those days")
     }
 }
