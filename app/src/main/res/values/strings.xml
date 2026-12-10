@@ -13,10 +13,9 @@
     <string name="fleet_unavailable_offline">Couldn\'t load the cars. Check your connection and try again.</string>
     <string name="retry">Try again</string>
     <string name="dates_return_same_day">Pick a return day after the pickup day. A one-day rental is returned the next day.</string>
-    <string name="dates_too_long">Rentals can be up to %1$d days. For longer, book again from the return day.</string>
     <string name="automatic">Automatic</string>
     <string name="manual">Manual</string>
-    <string name="car_details">%1$s · %2$d seats · %3$s · %4$s</string>
+    <string name="car_details">%1$s · %2$s · %3$s · %4$s</string>
     <string name="available">Available for your dates</string>
     <string name="taken_for_dates">Already booked for some of these days</string>
     <string name="per_day">per day</string>
@@ -91,5 +90,13 @@
     <plurals name="rental_days">
         <item quantity="one">Rental, %1$d day</item>
         <item quantity="other">Rental, %1$d days</item>
+    </plurals>
+    <plurals name="dates_too_long">
+        <item quantity="one">Rentals can be up to %1$d day. For longer, book again from the return day.</item>
+        <item quantity="other">Rentals can be up to %1$d days. For longer, book again from the return day.</item>
+    </plurals>
+    <plurals name="seats">
+        <item quantity="one">%1$d seat</item>
+        <item quantity="other">%1$d seats</item>
     </plurals>
 </resources>

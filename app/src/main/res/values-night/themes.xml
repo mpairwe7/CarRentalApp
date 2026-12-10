@@ -1,0 +1,4 @@
+<resources>
+    <!-- Dark window behind Compose, so dark mode doesn't flash white at launch. -->
+    <style name="Theme.Rental" parent="android:Theme.Material.NoActionBar" />
+</resources>

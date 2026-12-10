@@ -35,6 +35,7 @@ import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.SavedBooking
 import me.mpairwelauben.rental.ui.ViewModels
 import me.mpairwelauben.rental.ui.label
+import me.mpairwelauben.rental.ui.theme.contentWidth
 
 class MyBookingsViewModel(bookings: BookingRepository) : ViewModel() {
     val bookings: StateFlow<List<SavedBooking>?> =
@@ -79,7 +80,7 @@ fun MyBookingsScreen(bookings: List<SavedBooking>?, onBack: () -> Unit, onOpen: 
             else -> LazyColumn(contentPadding = padding) {
                 items(bookings, key = { it.id }) { booking ->
                     ListItem(
-                        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.action_open_booking), role = Role.Button) {
+                        modifier = Modifier.contentWidth().clickable(onClickLabel = stringResource(R.string.action_open_booking), role = Role.Button) {
                             onOpen(booking.id, booking.accessToken)
                         },
                         headlineContent = { Text(booking.carName) },

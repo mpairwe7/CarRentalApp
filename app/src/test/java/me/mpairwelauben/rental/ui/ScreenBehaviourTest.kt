@@ -11,9 +11,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -24,7 +26,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import me.mpairwelauben.rental.domain.FleetSnapshot
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.BookingStatus
@@ -127,6 +132,33 @@ class ScreenBehaviourTest {
         rule.setContent { RentalTheme { StatusScreen(StatusUiState(booking, today = 100, cancelFailed = true), {}, {}) } }
         rule.onNodeWithText("Booked. See you at pickup").assert(isHeading()).assert(isAnnounced)
         rule.onNodeWithText("Couldn't cancel", substring = true).assert(isAnnounced)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun `on a tablet the form keeps a readable width`() {
+        val state = BookingState(RentalPeriod(101, 103), car = car, name = "Sarah Nakato")
+        rule.setContent { RentalTheme { BookingScreen(state, {}, {}, {}, {}, {}, {}) } }
+        val field = rule.onNode(hasSetTextAction() and hasText("Sarah Nakato")).getUnclippedBoundsInRoot()
+        assertTrue(field.width <= 600.dp, "field is ${field.width} wide")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun `on a tablet cars sit side by side`() {
+        val rows = fleetRows(FleetSnapshot(SampleFleet.cars, emptyMap()), null, null)
+        rule.setContent { RentalTheme { FleetScreen(FleetUiState(rows, loading = false, noFleet = false), {}, {}, {}, {}, {}) } }
+        val first = rule.onNodeWithText("Toyota Vitz", substring = true).getUnclippedBoundsInRoot()
+        val second = rule.onNodeWithText("Toyota Premio", substring = true).getUnclippedBoundsInRoot()
+        assertEquals(first.top, second.top)
+        assertTrue(second.left >= first.right, "the second car starts where the first ends")
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-xhdpi", fontScale = 1.5f)
+    fun `in landscape with large text every status action can still be reached`() {
+        rule.setContent { RentalTheme { StatusScreen(StatusUiState(booking, today = 100, cancelFailed = true), {}, {}) } }
+        rule.onNodeWithText("Back to cars").performScrollTo().assertIsDisplayed()
     }
 
     private val isAnnounced = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)

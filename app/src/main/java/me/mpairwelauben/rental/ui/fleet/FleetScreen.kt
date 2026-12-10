@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DateRange
@@ -124,7 +126,7 @@ fun FleetScreen(
                     // Announce only the stale-data notice: reconnect attempts would talk over the renter every few seconds.
                     .semantics { if (state.offline) liveRegion = LiveRegionMode.Polite },
             )
-            OutlinedButton(onClick = onPickDates, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            OutlinedButton(onClick = onPickDates, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth()) {
                 Icon(Icons.Outlined.DateRange, contentDescription = null)
                 Text(state.period?.label() ?: stringResource(R.string.choose_dates), modifier = Modifier.padding(start = 8.dp))
             }
@@ -153,7 +155,8 @@ fun FleetScreen(
                 state.rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                     Text(stringResource(R.string.no_cars))
                 }
-                else -> LazyColumn {
+                // One column on phones; more side by side on foldables, tablets and desktop windows.
+                else -> LazyVerticalGrid(GridCells.Adaptive(minSize = 340.dp)) {
                     items(state.rows, key = { it.car.id }) { row -> CarListItem(row, chosenDates = state.period != null, onCar) }
                 }
             }
@@ -184,7 +187,8 @@ private fun CarListItem(row: CarRow, chosenDates: Boolean, onCar: (CarRow) -> Un
         headlineContent = { Text("${car.name} · ${car.year}", fontWeight = FontWeight.Medium) },
         supportingContent = {
             Column {
-                Text(stringResource(R.string.car_details, car.category.label, car.seats, gearbox, car.branch))
+                val seats = pluralStringResource(R.plurals.seats, car.seats, car.seats)
+                Text(stringResource(R.string.car_details, car.category.label, seats, gearbox, car.branch))
                 when (row.free) {
                     true -> Text(stringResource(R.string.available), color = MaterialTheme.colorScheme.primary)
                     false -> Text(stringResource(R.string.taken_for_dates), color = MaterialTheme.colorScheme.error)
@@ -229,7 +233,7 @@ private fun RentalDatesDialog(todayDay: Long, onDismiss: () -> Unit, onConfirm: 
             Text(
                 when (it) {
                     DatesProblem.RETURN_SAME_DAY -> stringResource(R.string.dates_return_same_day)
-                    DatesProblem.TOO_LONG -> stringResource(R.string.dates_too_long, RentalPeriod.MAX_DAYS)
+                    DatesProblem.TOO_LONG -> pluralStringResource(R.plurals.dates_too_long, RentalPeriod.MAX_DAYS, RentalPeriod.MAX_DAYS)
                 },
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },

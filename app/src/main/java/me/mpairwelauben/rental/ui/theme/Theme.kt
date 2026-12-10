@@ -2,14 +2,19 @@ package me.mpairwelauben.rental.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun RentalTheme(content: @Composable () -> Unit) {
@@ -24,3 +29,6 @@ fun RentalTheme(content: @Composable () -> Unit) {
     }
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+/** Keeps forms and text centred at a readable width on tablets, foldables and desktop windows. */
+fun Modifier.contentWidth(): Modifier = fillMaxWidth().wrapContentWidth().widthIn(max = 600.dp)

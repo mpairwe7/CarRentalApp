@@ -5,6 +5,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +57,7 @@ import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.shared.Quote
 import me.mpairwelauben.rental.shared.Ugx
 import me.mpairwelauben.rental.ui.ViewModels
+import me.mpairwelauben.rental.ui.theme.contentWidth
 import me.mpairwelauben.rental.ui.label
 
 @Composable
@@ -109,7 +111,8 @@ fun BookingScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .verticalScroll(rememberScrollState()).contentWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.car?.let {

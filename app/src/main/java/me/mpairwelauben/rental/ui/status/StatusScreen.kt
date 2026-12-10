@@ -43,6 +43,7 @@ import java.time.format.FormatStyle
 import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.ui.ViewModels
+import me.mpairwelauben.rental.ui.theme.contentWidth
 import me.mpairwelauben.rental.ui.label
 
 @Composable
@@ -71,7 +72,7 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
             return@Scaffold
         }
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).contentWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val headline = when (booking.status) {
