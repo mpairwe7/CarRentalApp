@@ -8,3 +8,4 @@ Each record follows [MADR 4.0](https://adr.github.io/madr/).
 | [ADR-0002](ADR-0002-mvi-for-the-booking-form.md) | MVI for the booking form, MVVM for the other screens | Accepted |
 | [ADR-0003](ADR-0003-on-device-permit-recognition.md) | On-device permit recognition with ML Kit through Play services | Accepted |
 | [ADR-0004](ADR-0004-booking-access-tokens.md) | Per-booking access tokens and a versioned availability feed | Accepted |
+| [ADR-0005](ADR-0005-deposit-hold-expiry.md) | Deposit holds expire, enforced in availability and by a sweeper | Accepted |
