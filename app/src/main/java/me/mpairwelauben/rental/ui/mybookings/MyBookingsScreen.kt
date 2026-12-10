@@ -1,5 +1,6 @@
 package me.mpairwelauben.rental.ui.mybookings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,13 +14,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,13 +78,14 @@ fun MyBookingsScreen(bookings: List<SavedBooking>?, onBack: () -> Unit, onOpen: 
             }
             else -> LazyColumn(contentPadding = padding) {
                 items(bookings, key = { it.id }) { booking ->
-                    TextButton(onClick = { onOpen(booking.id, booking.accessToken) }) {
-                        ListItem(
-                            headlineContent = { Text(booking.carName) },
-                            supportingContent = { Text(booking.period.label()) },
-                            trailingContent = { Text(booking.status.label()) },
-                        )
-                    }
+                    ListItem(
+                        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.action_open_booking), role = Role.Button) {
+                            onOpen(booking.id, booking.accessToken)
+                        },
+                        headlineContent = { Text(booking.carName) },
+                        supportingContent = { Text(booking.period.label()) },
+                        trailingContent = { Text(booking.status.label()) },
+                    )
                 }
             }
         }

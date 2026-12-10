@@ -5,7 +5,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -37,10 +37,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,7 +99,7 @@ fun BookingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.car?.name ?: stringResource(R.string.book_car)) },
+                title = { Text(stringResource(R.string.book_car), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -105,6 +112,9 @@ fun BookingScreen(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            state.car?.let {
+                Text("${it.name} · ${it.year}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            }
             Text(state.period.label(), style = MaterialTheme.typography.titleMedium)
             state.car?.let { Text(stringResource(R.string.collect_at, it.branch)) }
             state.quote?.let { QuoteCard(it) }
@@ -117,44 +127,61 @@ fun BookingScreen(
                 listOf(nameError, permitError, phoneError).indexOf(true).takeIf { it >= 0 }?.let { focus[it].requestFocus() }
             }
 
+            val nameErrorText = stringResource(R.string.error_name)
             OutlinedTextField(
                 value = state.name,
                 onValueChange = onName,
                 label = { Text(stringResource(R.string.driver_name)) },
                 singleLine = true,
                 isError = nameError,
-                supportingText = if (nameError) ({ Text(stringResource(R.string.error_name)) }) else null,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus[0]),
+                supportingText = if (nameError) ({ Text(nameErrorText) }) else null,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[0]).semantics {
+                    contentType = ContentType.PersonFullName
+                    if (nameError) error(nameErrorText)
+                },
             )
+            val permitErrorText = stringResource(R.string.error_permit)
             OutlinedTextField(
                 value = state.permit,
                 onValueChange = onPermit,
                 label = { Text(stringResource(R.string.permit_number)) },
                 singleLine = true,
                 isError = permitError,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                supportingText = { Text(stringResource(if (permitError) R.string.error_permit else R.string.permit_hint)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                supportingText = {
+                    when {
+                        permitError -> Text(permitErrorText)
+                        state.permitScanned -> Text(
+                            stringResource(R.string.permit_scanned),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        else -> Text(stringResource(R.string.permit_hint))
+                    }
+                },
                 trailingIcon = {
                     if (state.scanning) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        val reading = stringResource(R.string.reading_permit)
+                        CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = reading }, strokeWidth = 2.dp)
                     } else {
                         TextButton(onClick = onScan) { Text(stringResource(R.string.scan)) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus[1]),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[1]).semantics { if (permitError) error(permitErrorText) },
             )
+            val phoneErrorText = stringResource(R.string.error_phone)
             OutlinedTextField(
                 value = state.phone,
                 onValueChange = onPhone,
                 label = { Text(stringResource(R.string.mobile_money_number)) },
                 singleLine = true,
                 isError = phoneError,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                supportingText = {
-                    Text(if (phoneError) stringResource(R.string.error_phone) else state.phoneNetwork?.label ?: stringResource(R.string.phone_hint))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                supportingText = { Text(if (phoneError) phoneErrorText else state.phoneNetwork?.label ?: stringResource(R.string.phone_hint)) },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[2]).semantics {
+                    contentType = ContentType.PhoneNumber
+                    if (phoneError) error(phoneErrorText)
                 },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus[2]),
             )
 
             state.notice?.let {
@@ -171,7 +198,8 @@ fun BookingScreen(
             } else {
                 Button(onClick = onSubmit, enabled = state.canPay, modifier = Modifier.fillMaxWidth()) {
                     if (state.submitting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        val sending = stringResource(R.string.sending_booking)
+                        CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = sending }, strokeWidth = 2.dp)
                     } else {
                         Text(stringResource(R.string.pay_now, state.quote?.dueNow?.format().orEmpty()))
                     }
@@ -197,7 +225,8 @@ private fun QuoteCard(quote: Quote) {
 @Composable
 private fun QuoteRow(label: String, amount: Ugx, negative: Boolean = false, emphasised: Boolean = false) {
     val style = if (emphasised) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    // With large text the amount moves under its label rather than splitting a word or a number.
+    FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = style)
         Text((if (negative) "− " else "") + amount.format(), style = style)
     }

@@ -33,6 +33,8 @@ data class BookingState(
     val invalidSubmits: Int = 0,
     /** Someone else booked the car for some of these days. Sticky: editing the form can't make it free again. */
     val carTaken: Boolean = false,
+    /** The permit number came from a photo, so the renter is asked to check it against the permit. */
+    val permitScanned: Boolean = false,
 ) {
     val quote: Quote? get() = car?.let { Pricing.quote(it, period) }
     val nameValid: Boolean get() = RenterName.isValid(name)
@@ -66,11 +68,11 @@ object BookingReducer {
     fun reduce(state: BookingState, msg: BookingMsg): BookingState = when (msg) {
         is BookingMsg.CarLoaded -> state.copy(car = msg.car, notice = if (msg.car == null) Notice.CarGone else null)
         is BookingMsg.NameChanged -> state.copy(name = msg.value, notice = null)
-        is BookingMsg.PermitChanged -> state.copy(permit = msg.value.uppercase(), notice = null)
+        is BookingMsg.PermitChanged -> state.copy(permit = msg.value.uppercase(), permitScanned = false, notice = null)
         is BookingMsg.PhoneChanged -> state.copy(phone = msg.value, notice = null)
         BookingMsg.ScanStarted -> state.copy(scanning = true, notice = null)
         is BookingMsg.ScanFinished -> PermitNumber.findIn(msg.recognisedText)
-            ?.let { state.copy(scanning = false, permit = it.value) }
+            ?.let { state.copy(scanning = false, permit = it.value, permitScanned = true) }
             ?: state.copy(scanning = false, notice = Notice.NoPermitFound)
         BookingMsg.ScanFailed -> state.copy(scanning = false, notice = Notice.ScanFailed)
         BookingMsg.Submitted -> when {

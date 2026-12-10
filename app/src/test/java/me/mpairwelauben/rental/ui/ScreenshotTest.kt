@@ -89,7 +89,7 @@ class ScreenshotTest(private val screen: String) {
         private val screens: Map<String, @Composable () -> Unit> = linkedMapOf(
             "fleet" to {
                 FleetScreen(
-                    FleetUiState(fleetRows(snapshot, null, period), period = period, connection = ConnectionState.Live, loading = false),
+                    FleetUiState(fleetRows(snapshot, null, period), period = period, connection = ConnectionState.Live, loading = false, noFleet = false),
                     {}, {}, {}, {}, {},
                 )
             },

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,7 +62,8 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator()
+                val loading = stringResource(R.string.loading_booking)
+                CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
                 if (state.offline) {
                     Text(stringResource(R.string.status_offline), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
@@ -66,7 +71,7 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
             return@Scaffold
         }
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val headline = when (booking.status) {
@@ -76,7 +81,14 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
                 BookingStatus.EXPIRED -> stringResource(R.string.status_expired)
                 BookingStatus.CANCELLED -> stringResource(R.string.status_cancelled)
             }
-            Text(headline, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(
+                headline,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
+            )
             if (booking.status == BookingStatus.AWAITING_DEPOSIT) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 booking.holdExpiresAt?.let { Text(stringResource(R.string.pay_by, formatTime(it))) }
@@ -125,8 +137,9 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
                     dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.keep_booking)) } },
                 )
             }
-            if (state.cancelFailed) Text(stringResource(R.string.cancel_failed), color = MaterialTheme.colorScheme.error)
-            if (state.cancelRefused) Text(stringResource(R.string.cancel_refused), color = MaterialTheme.colorScheme.error)
+            val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            if (state.cancelFailed) Text(stringResource(R.string.cancel_failed), color = MaterialTheme.colorScheme.error, modifier = announced)
+            if (state.cancelRefused) Text(stringResource(R.string.cancel_refused), color = MaterialTheme.colorScheme.error, modifier = announced)
             if (booking.status != BookingStatus.AWAITING_DEPOSIT) {
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.back_to_cars)) }
             }

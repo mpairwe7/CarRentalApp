@@ -72,6 +72,14 @@
     <string name="booked_for">Driver: %1$s</string>
     <string name="paid_breakdown">Rental %1$s · deposit %2$s</string>
     <string name="back_to_cars">Back to cars</string>
+    <string name="loading_cars">Loading cars</string>
+    <string name="loading_booking">Loading your booking</string>
+    <string name="reading_permit">Reading the permit photo</string>
+    <string name="sending_booking">Sending your booking</string>
+    <string name="permit_scanned">Read from your photo. Check it matches your permit.</string>
+    <string name="action_book">book this car</string>
+    <string name="action_choose_dates">choose your dates</string>
+    <string name="action_open_booking">open this booking</string>
     <plurals name="dates_chosen">
         <item quantity="one">%1$s to %2$s · %3$d day</item>
         <item quantity="other">%1$s to %2$s · %3$d days</item>

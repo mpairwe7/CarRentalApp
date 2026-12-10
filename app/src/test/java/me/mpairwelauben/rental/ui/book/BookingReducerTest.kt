@@ -41,6 +41,8 @@ class BookingReducerTest {
         assertFalse(state.scanning)
         assertEquals("UG48217735", state.permit)
         assertNull(state.notice)
+        assertTrue(state.permitScanned, "the renter is asked to check a number read from a photo")
+        assertFalse(state.after(BookingMsg.PermitChanged("UG48217736")).permitScanned)
     }
 
     @Test

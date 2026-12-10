@@ -4,16 +4,28 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import kotlin.test.assertEquals
+import me.mpairwelauben.rental.domain.FleetSnapshot
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.RentalPeriod
@@ -23,6 +35,9 @@ import me.mpairwelauben.rental.ui.book.BookingMsg
 import me.mpairwelauben.rental.ui.book.BookingReducer
 import me.mpairwelauben.rental.ui.book.BookingScreen
 import me.mpairwelauben.rental.ui.book.BookingState
+import me.mpairwelauben.rental.ui.fleet.FleetScreen
+import me.mpairwelauben.rental.ui.fleet.FleetUiState
+import me.mpairwelauben.rental.ui.fleet.fleetRows
 import me.mpairwelauben.rental.ui.status.StatusScreen
 import me.mpairwelauben.rental.ui.status.StatusUiState
 import me.mpairwelauben.rental.ui.theme.RentalTheme
@@ -73,5 +88,49 @@ class ScreenBehaviourTest {
 
         rule.onNodeWithText("Enter an MTN or Airtel Uganda number, like 0772 123456").assertExists()
         rule.onNode(hasSetTextAction() and hasText("0712 345678")).assertIsFocused()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Enter an MTN or Airtel Uganda number, like 0772 123456"))
     }
+
+    @Test
+    fun `car rows say what a tap does, and a taken car is disabled`() {
+        val period = RentalPeriod(101, 104)
+        val snapshot = FleetSnapshot(SampleFleet.cars, mapOf("vitz" to listOf(RentalPeriod(102, 103))))
+        rule.setContent {
+            RentalTheme { FleetScreen(FleetUiState(fleetRows(snapshot, null, period), period = period, loading = false, noFleet = false), {}, {}, {}, {}, {}) }
+        }
+        rule.onNodeWithText("Toyota Vitz", substring = true).assertIsNotEnabled()
+        rule.onNodeWithText("Toyota Premio", substring = true).assert(hasClickLabel("book this car")).assertIsEnabled()
+    }
+
+    @Test
+    fun `name and phone declare their autofill types, and sending is spoken`() {
+        val state = BookingState(RentalPeriod(101, 103), car = car, name = "Sarah Nakato", permit = "UG48217735", phone = "0772123456")
+        rule.setContent { RentalTheme { BookingScreen(state.copy(submitting = true), {}, {}, {}, {}, {}, {}) } }
+
+        rule.onNode(hasSetTextAction() and hasText("Sarah Nakato"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.PersonFullName))
+        rule.onNode(hasSetTextAction() and hasText("0772123456"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.PhoneNumber))
+        rule.onNodeWithContentDescription("Sending your booking").assertExists()
+        rule.onNodeWithText("Toyota RAV4", substring = true).assert(isHeading())
+    }
+
+    @Test
+    fun `a permit read from a photo is announced with a request to check it`() {
+        val state = BookingState(RentalPeriod(101, 103), car = car, permit = "UG48217735", permitScanned = true)
+        rule.setContent { RentalTheme { BookingScreen(state, {}, {}, {}, {}, {}, {}) } }
+        rule.onNodeWithText("Read from your photo. Check it matches your permit.").assert(isAnnounced)
+    }
+
+    @Test
+    fun `the status headline is a heading, and a failed cancel is announced`() {
+        rule.setContent { RentalTheme { StatusScreen(StatusUiState(booking, today = 100, cancelFailed = true), {}, {}) } }
+        rule.onNodeWithText("Booked. See you at pickup").assert(isHeading()).assert(isAnnounced)
+        rule.onNodeWithText("Couldn't cancel", substring = true).assert(isAnnounced)
+    }
+
+    private val isAnnounced = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    private fun hasClickLabel(label: String) =
+        SemanticsMatcher("onClick label is '$label'") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
 }

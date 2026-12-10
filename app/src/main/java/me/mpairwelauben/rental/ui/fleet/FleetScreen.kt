@@ -1,5 +1,6 @@
 package me.mpairwelauben.rental.ui.fleet
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,9 +41,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -102,12 +106,7 @@ fun FleetScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.company_name))
-                        Text(state.statusLine(), style = MaterialTheme.typography.bodySmall)
-                    }
-                },
+                title = { Text(stringResource(R.string.company_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
                     TextButton(onClick = onMyBookings) { Text(stringResource(R.string.my_bookings)) }
                     IconButton(onClick = onRefresh) {
@@ -118,6 +117,13 @@ fun FleetScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            Text(
+                state.statusLine(),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                    // Announce only the stale-data notice: reconnect attempts would talk over the renter every few seconds.
+                    .semantics { if (state.offline) liveRegion = LiveRegionMode.Polite },
+            )
             OutlinedButton(onClick = onPickDates, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Icon(Icons.Outlined.DateRange, contentDescription = null)
                 Text(state.period?.label() ?: stringResource(R.string.choose_dates), modifier = Modifier.padding(start = 8.dp))
@@ -132,7 +138,10 @@ fun FleetScreen(
                 }
             }
             when {
-                state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    val loading = stringResource(R.string.loading_cars)
+                    CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
+                }
                 state.noFleet -> Column(
                     Modifier.fillMaxSize().padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -145,7 +154,7 @@ fun FleetScreen(
                     Text(stringResource(R.string.no_cars))
                 }
                 else -> LazyColumn {
-                    items(state.rows, key = { it.car.id }) { row -> CarListItem(row, onCar) }
+                    items(state.rows, key = { it.car.id }) { row -> CarListItem(row, chosenDates = state.period != null, onCar) }
                 }
             }
         }
@@ -163,33 +172,36 @@ private fun FleetUiState.statusLine(): String {
 }
 
 @Composable
-private fun CarListItem(row: CarRow, onCar: (CarRow) -> Unit) {
+private fun CarListItem(row: CarRow, chosenDates: Boolean, onCar: (CarRow) -> Unit) {
     val car = row.car
     val gearbox = stringResource(if (car.transmission == Transmission.AUTOMATIC) R.string.automatic else R.string.manual)
-    TextButton(onClick = { onCar(row) }, enabled = row.free != false, modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            headlineContent = { Text("${car.name} · ${car.year}", fontWeight = FontWeight.Medium) },
-            supportingContent = {
-                Column {
-                    Text(stringResource(R.string.car_details, car.category.label, car.seats, gearbox, car.branch))
-                    when (row.free) {
-                        true -> Text(stringResource(R.string.available), color = MaterialTheme.colorScheme.primary)
-                        false -> Text(stringResource(R.string.taken_for_dates), color = MaterialTheme.colorScheme.error)
-                        null -> Unit
-                    }
+    ListItem(
+        modifier = Modifier.clickable(
+            enabled = row.free != false,
+            onClickLabel = stringResource(if (chosenDates) R.string.action_book else R.string.action_choose_dates),
+            role = Role.Button,
+        ) { onCar(row) },
+        headlineContent = { Text("${car.name} · ${car.year}", fontWeight = FontWeight.Medium) },
+        supportingContent = {
+            Column {
+                Text(stringResource(R.string.car_details, car.category.label, car.seats, gearbox, car.branch))
+                when (row.free) {
+                    true -> Text(stringResource(R.string.available), color = MaterialTheme.colorScheme.primary)
+                    false -> Text(stringResource(R.string.taken_for_dates), color = MaterialTheme.colorScheme.error)
+                    null -> Unit
                 }
-            },
-            trailingContent = {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(row.quote?.rental?.format() ?: car.dailyRate.format(), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (row.quote != null) pluralStringResource(R.plurals.for_days, row.quote.days, row.quote.days) else stringResource(R.string.per_day),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-        )
-    }
+            }
+        },
+        trailingContent = {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(row.quote?.rental?.format() ?: car.dailyRate.format(), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (row.quote != null) pluralStringResource(R.plurals.for_days, row.quote.days, row.quote.days) else stringResource(R.string.per_day),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
