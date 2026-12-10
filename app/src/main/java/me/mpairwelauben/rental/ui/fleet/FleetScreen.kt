@@ -155,7 +155,6 @@ fun FleetScreen(
                 state.rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                     Text(stringResource(R.string.no_cars))
                 }
-                // One column on phones; more side by side on foldables, tablets and desktop windows.
                 else -> LazyVerticalGrid(GridCells.Adaptive(minSize = 340.dp)) {
                     items(state.rows, key = { it.car.id }) { row -> CarListItem(row, chosenDates = state.period != null, onCar) }
                 }

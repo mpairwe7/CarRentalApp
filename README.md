@@ -51,7 +51,10 @@ A one-day rental is `RentalPeriod(day, day + 1)`, so a car returned on the 15th 
 | Offline-first | `CachedFleetRepository` with Room, live updates applied in transactions |
 | Mobile money | `MobileMoneyNumber`, deposit flow and failure path |
 | Kotlin Multiplatform | `shared` builds for the JVM and iOS; CI runs its tests on both |
+| Accessibility (WCAG 2.2 AA) | Headings, live regions, field errors and autofill types in each screen; checked in `ScreenBehaviourTest` |
+| Adaptive layouts | Adaptive fleet grid, `Modifier.contentWidth()` in `ui/theme/Theme.kt`, [ADR-0007](docs/adr/ADR-0007-adaptive-layouts-from-content-constraints.md) |
 | Unit tests | `shared/src/commonTest`, `app/src/test`, `server/src/test` |
+| UI tests and screenshots | `app/src/test/.../ui`: Compose tests on the JVM with Robolectric |
 
 ## Run it
 
@@ -76,11 +79,15 @@ It keeps everything in memory, so restarting it clears bookings.
 ./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest
 ```
 
+The app tests include Compose UI tests that run on the JVM with Robolectric. They also render every screen at phone, 200% text, landscape, foldable, tablet and dark settings into `app/build/screenshots/`.
+
 On macOS, `./gradlew :shared:iosSimulatorArm64Test` runs the shared tests on the iOS simulator.
 
 ## Quality audit
 
 The December 2026 audit of user flows, UX and robustness is in [docs/quality/ux-audit-2026-12.md](docs/quality/ux-audit-2026-12.md), and the reusable prompt behind it is [docs/quality/audit-prompt.md](docs/quality/audit-prompt.md). It added deposit-hold expiry, cancelling a booking, a My bookings screen, announced errors, and Android 16 targeting.
+
+The second pass, [docs/quality/a11y-adaptive-audit-2026-12.md](docs/quality/a11y-adaptive-audit-2026-12.md), covers flow gaps, WCAG 2.2 AA and large screens. It added a confirmation before cancelling, kept bookings safe when the renter leaves mid-request, explained form errors, made text readable at 200%, and laid the app out for foldables and tablets ahead of Google Play's April 2027 adaptive requirement.
 
 ## Decisions
 
