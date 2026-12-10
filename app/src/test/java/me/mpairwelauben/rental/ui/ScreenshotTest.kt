@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.core.graphics.applyCanvas
 import java.io.File
 import java.time.LocalDate
@@ -34,8 +35,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Renders every screen at the window sizes and settings the audit checks, and saves them under
- * `app/build/screenshots`. These are for people to look at; the assertions live in the semantics tests.
+ * Renders every screen at the window sizes and settings the audit checks, saves each render under
+ * `app/build/screenshots` for people to look at, and runs the accessibility checks on it.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -71,6 +72,7 @@ class ScreenshotTest(private val screen: String) {
         File("build/screenshots/$device-$screen.png").apply { parentFile!!.mkdirs() }.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        rule.onRoot().checkAccessibility()
     }
 
     companion object {
