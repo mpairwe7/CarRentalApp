@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Settings not listed here keep CodeRabbit's defaults.
+reviews:
+  auto_review:
+    enabled: true
+    # A stacked pull request targets another feature branch. By default CodeRabbit reviews only pull requests into main.
+    base_branches:
+      - ".*"
