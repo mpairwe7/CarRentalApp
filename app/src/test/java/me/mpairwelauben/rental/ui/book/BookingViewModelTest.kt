@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -116,6 +117,28 @@ class BookingViewModelTest {
 
         assertEquals("b1", again.state.value.booked?.booking?.id)
         assertEquals(listOf("b1"), dao.observeMyBookings().first().map { it.id })
+    }
+
+    @Test
+    fun `correcting the phone number after a lost reply starts a new checkout`() = runTest {
+        var replyLost = true
+        val flaky = object : BookingRepository by repository {
+            override suspend fun place(request: BookRequest) =
+                if (replyLost) backend.book(request).let { throw IOException("reply lost") } else repository.place(request)
+        }
+        val screen = viewModel(bookings = flaky, appScope = backgroundScope).apply { fillIn() }
+        screen.submit()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(Notice.Unreachable, screen.state.value.notice)
+
+        replyLost = false
+        screen.onPhoneChange("0752123456")
+        screen.submit()
+        runCurrent()
+
+        assertTrue(screen.state.value.carTaken, "the first attempt holds the car, and the app says so")
+        assertNull(screen.state.value.notice, "not the server's 'checkout already used' refusal")
     }
 
     @Test
