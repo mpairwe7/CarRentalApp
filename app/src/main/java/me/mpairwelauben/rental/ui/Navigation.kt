@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -15,6 +16,7 @@ import androidx.navigation.toRoute
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.Serializable
+import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.container
 import me.mpairwelauben.rental.shared.RentalPeriod
 import me.mpairwelauben.rental.ui.book.BookingRoute
@@ -42,12 +44,15 @@ sealed interface Destination {
 }
 
 object ViewModels {
-    val fleet = viewModelFactory { initializer { FleetViewModel(container.fleet, container.today) } }
+    val fleet = viewModelFactory { initializer { FleetViewModel(container.fleet, container.today, createSavedStateHandle()) } }
     val booking = viewModelFactory {
         initializer {
             val handle = createSavedStateHandle()
             val route = handle.toRoute<Destination.Book>()
-            BookingViewModel(route.carId, RentalPeriod(route.startDay, route.endDay), handle, container.fleet, container.bookCar, container.scanner)
+            BookingViewModel(
+                route.carId, RentalPeriod(route.startDay, route.endDay), handle,
+                container.fleet, container.bookCar, container.scanner, container.driverDraft, container.appScope,
+            )
         }
     }
     val myBookings = viewModelFactory { initializer { MyBookingsViewModel(container.bookings) } }
@@ -95,7 +100,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM")
+/** "Fri 12 Dec" in the phone's language, read when called so a language change shows at once. */
+fun formatDay(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("EEE d MMM"))
 
-/** "Fri 12 Dec" */
-fun formatDay(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(dayFormat)
+/** "Fri 12 Dec to Mon 15 Dec · 3 days" */
+@Composable
+fun RentalPeriod.label(): String = pluralStringResource(R.plurals.dates_chosen, days, formatDay(startDay), formatDay(endDay), days)

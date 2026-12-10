@@ -39,6 +39,9 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Compose UI tests and screenshots run on the JVM under Robolectric.
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 kotlin {
@@ -78,4 +81,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

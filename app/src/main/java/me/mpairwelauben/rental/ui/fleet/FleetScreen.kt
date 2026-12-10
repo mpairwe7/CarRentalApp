@@ -37,7 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +53,7 @@ import me.mpairwelauben.rental.shared.ConnectionState
 import me.mpairwelauben.rental.shared.RentalPeriod
 import me.mpairwelauben.rental.shared.Transmission
 import me.mpairwelauben.rental.ui.ViewModels
-import me.mpairwelauben.rental.ui.formatDay
+import me.mpairwelauben.rental.ui.label
 
 private const val DAY_MILLIS = 86_400_000L
 
@@ -116,11 +120,7 @@ fun FleetScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedButton(onClick = onPickDates, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Icon(Icons.Outlined.DateRange, contentDescription = null)
-                Text(
-                    state.period?.let { stringResource(R.string.dates_chosen, formatDay(it.startDay), formatDay(it.endDay), it.days) }
-                        ?: stringResource(R.string.choose_dates),
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                Text(state.period?.label() ?: stringResource(R.string.choose_dates), modifier = Modifier.padding(start = 8.dp))
             }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -133,6 +133,14 @@ fun FleetScreen(
             }
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                state.noFleet -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(if (state.offline) R.string.fleet_unavailable_offline else R.string.no_cars_available))
+                    OutlinedButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
+                }
                 state.rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                     Text(stringResource(R.string.no_cars))
                 }
@@ -175,7 +183,7 @@ private fun CarListItem(row: CarRow, onCar: (CarRow) -> Unit) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(row.quote?.rental?.format() ?: car.dailyRate.format(), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (row.quote != null) stringResource(R.string.for_days, row.quote.days) else stringResource(R.string.per_day),
+                        if (row.quote != null) pluralStringResource(R.plurals.for_days, row.quote.days, row.quote.days) else stringResource(R.string.per_day),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -192,18 +200,28 @@ private fun RentalDatesDialog(todayDay: Long, onDismiss: () -> Unit, onConfirm: 
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / DAY_MILLIS >= todayDay
         },
     )
-    val start = pickerState.selectedStartDateMillis
-    val end = pickerState.selectedEndDateMillis
+    val start = pickerState.selectedStartDateMillis?.div(DAY_MILLIS)
+    val end = pickerState.selectedEndDateMillis?.div(DAY_MILLIS)
+    val problem = if (start != null && end != null) datesProblem(start, end) else null
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(
-                enabled = start != null && end != null && end > start,
-                onClick = { onConfirm(start!! / DAY_MILLIS, end!! / DAY_MILLIS) },
-            ) { Text(stringResource(R.string.ok)) }
+            TextButton(enabled = start != null && end != null && problem == null, onClick = { onConfirm(start!!, end!!) }) {
+                Text(stringResource(R.string.ok))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     ) {
         DateRangePicker(state = pickerState, modifier = Modifier.weight(1f))
+        problem?.let {
+            Text(
+                when (it) {
+                    DatesProblem.RETURN_SAME_DAY -> stringResource(R.string.dates_return_same_day)
+                    DatesProblem.TOO_LONG -> stringResource(R.string.dates_too_long, RentalPeriod.MAX_DAYS)
+                },
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }

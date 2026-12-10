@@ -33,7 +33,6 @@ import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.SavedBooking
 import me.mpairwelauben.rental.ui.ViewModels
-import me.mpairwelauben.rental.ui.formatDay
 import me.mpairwelauben.rental.ui.label
 
 class MyBookingsViewModel(bookings: BookingRepository) : ViewModel() {
@@ -81,16 +80,7 @@ fun MyBookingsScreen(bookings: List<SavedBooking>?, onBack: () -> Unit, onOpen: 
                     TextButton(onClick = { onOpen(booking.id, booking.accessToken) }) {
                         ListItem(
                             headlineContent = { Text(booking.carName) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        R.string.dates_chosen,
-                                        formatDay(booking.period.startDay),
-                                        formatDay(booking.period.endDay),
-                                        booking.period.days,
-                                    ),
-                                )
-                            },
+                            supportingContent = { Text(booking.period.label()) },
                             trailingContent = { Text(booking.status.label()) },
                         )
                     }

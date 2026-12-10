@@ -31,7 +31,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -45,7 +49,7 @@ import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.shared.Quote
 import me.mpairwelauben.rental.shared.Ugx
 import me.mpairwelauben.rental.ui.ViewModels
-import me.mpairwelauben.rental.ui.formatDay
+import me.mpairwelauben.rental.ui.label
 
 @Composable
 fun BookingRoute(
@@ -101,28 +105,36 @@ fun BookingScreen(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                stringResource(R.string.dates_chosen, formatDay(state.period.startDay), formatDay(state.period.endDay), state.period.days),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Text(state.period.label(), style = MaterialTheme.typography.titleMedium)
             state.car?.let { Text(stringResource(R.string.collect_at, it.branch)) }
             state.quote?.let { QuoteCard(it) }
+
+            val nameError = state.showErrors && !state.nameValid
+            val permitError = state.showErrors && !state.permitValid
+            val phoneError = state.showErrors && state.phoneNetwork == null
+            val focus = remember { List(3) { FocusRequester() } }
+            LaunchedEffect(state.invalidSubmits) {
+                listOf(nameError, permitError, phoneError).indexOf(true).takeIf { it >= 0 }?.let { focus[it].requestFocus() }
+            }
 
             OutlinedTextField(
                 value = state.name,
                 onValueChange = onName,
                 label = { Text(stringResource(R.string.driver_name)) },
                 singleLine = true,
+                isError = nameError,
+                supportingText = if (nameError) ({ Text(stringResource(R.string.error_name)) }) else null,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[0]),
             )
             OutlinedTextField(
                 value = state.permit,
                 onValueChange = onPermit,
                 label = { Text(stringResource(R.string.permit_number)) },
                 singleLine = true,
+                isError = permitError,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                supportingText = { Text(stringResource(R.string.permit_hint)) },
+                supportingText = { Text(stringResource(if (permitError) R.string.error_permit else R.string.permit_hint)) },
                 trailingIcon = {
                     if (state.scanning) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -130,27 +142,39 @@ fun BookingScreen(
                         TextButton(onClick = onScan) { Text(stringResource(R.string.scan)) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[1]),
             )
             OutlinedTextField(
                 value = state.phone,
                 onValueChange = onPhone,
                 label = { Text(stringResource(R.string.mobile_money_number)) },
                 singleLine = true,
+                isError = phoneError,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                supportingText = { Text(state.phoneNetwork?.label ?: stringResource(R.string.phone_hint)) },
-                modifier = Modifier.fillMaxWidth(),
+                supportingText = {
+                    Text(if (phoneError) stringResource(R.string.error_phone) else state.phoneNetwork?.label ?: stringResource(R.string.phone_hint))
+                },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus[2]),
             )
 
             state.notice?.let {
                 Text(it.text(), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
 
-            Button(onClick = onSubmit, enabled = state.canSubmit, modifier = Modifier.fillMaxWidth()) {
-                if (state.submitting) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(R.string.pay_now, state.quote?.dueNow?.format().orEmpty()))
+            if (state.carTaken) {
+                Text(
+                    stringResource(R.string.notice_car_taken, state.car?.name.orEmpty()),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.choose_another_car)) }
+            } else {
+                Button(onClick = onSubmit, enabled = state.canPay, modifier = Modifier.fillMaxWidth()) {
+                    if (state.submitting) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(stringResource(R.string.pay_now, state.quote?.dueNow?.format().orEmpty()))
+                    }
                 }
             }
             Text(stringResource(R.string.deposit_note), style = MaterialTheme.typography.bodySmall)
@@ -162,7 +186,7 @@ fun BookingScreen(
 private fun QuoteCard(quote: Quote) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            QuoteRow(stringResource(R.string.rental_days, quote.days), quote.base)
+            QuoteRow(pluralStringResource(R.plurals.rental_days, quote.days, quote.days), quote.base)
             if (quote.discount != Ugx.ZERO) QuoteRow(stringResource(R.string.weekly_discount), quote.discount, negative = true)
             QuoteRow(stringResource(R.string.refundable_deposit), quote.deposit)
             QuoteRow(stringResource(R.string.due_now), quote.dueNow, emphasised = true)

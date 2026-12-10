@@ -6,9 +6,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import me.mpairwelauben.rental.shared.Booking
+import me.mpairwelauben.rental.shared.BookingProblem
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.PlacedBooking
 import me.mpairwelauben.rental.shared.RentalPeriod
+import me.mpairwelauben.rental.shared.RenterName
 import me.mpairwelauben.rental.shared.SampleFleet
 import me.mpairwelauben.rental.shared.Ugx
 import org.junit.Test
@@ -49,20 +51,44 @@ class BookingReducerTest {
     }
 
     @Test
-    fun `submitting an incomplete form changes nothing`() {
-        val incomplete = filledIn.after(BookingMsg.PhoneChanged("123"))
-        assertSame(incomplete, BookingReducer.reduce(incomplete, BookingMsg.Submitted))
+    fun `tapping Pay with a wrong field shows the errors instead of sending`() {
+        val incomplete = filledIn.after(BookingMsg.PhoneChanged("0712 345678"))
+        assertTrue(incomplete.canPay)
+        assertFalse(incomplete.showErrors)
+
+        val tapped = incomplete.after(BookingMsg.Submitted)
+        assertFalse(tapped.submitting)
+        assertTrue(tapped.showErrors)
+        assertEquals(2, tapped.after(BookingMsg.Submitted).invalidSubmits, "each tap moves focus to the wrong field again")
+    }
+
+    @Test
+    fun `a name longer than the desk accepts is caught before sending`() {
+        assertFalse(filledIn.after(BookingMsg.NameChanged("A".repeat(RenterName.MAX_LENGTH + 1))).canSubmit)
     }
 
     @Test
     fun `while submitting the form can't be sent again, and a refusal shows the reason`() {
         val submitting = filledIn.after(BookingMsg.Submitted)
         assertTrue(submitting.submitting)
-        assertFalse(submitting.canSubmit)
+        assertFalse(submitting.canPay)
+        assertSame(submitting, BookingReducer.reduce(submitting, BookingMsg.Submitted))
 
-        val refused = submitting.after(BookingMsg.Refused("Toyota RAV4 was just booked"))
+        val refused = submitting.after(BookingMsg.Refused(BookingProblem(BookingProblem.Reason.INVALID_BOOKING, "Choose 1 to 30 days")))
         assertFalse(refused.submitting)
-        assertEquals(Notice.Refused("Toyota RAV4 was just booked"), refused.notice)
+        assertEquals(Notice.Refused("Choose 1 to 30 days"), refused.notice)
+    }
+
+    @Test
+    fun `a car taken meanwhile can't be paid for again, whatever is edited`() {
+        val taken = filledIn.after(
+            BookingMsg.Submitted,
+            BookingMsg.Refused(BookingProblem(BookingProblem.Reason.CAR_UNAVAILABLE, "Toyota RAV4 was just booked")),
+            BookingMsg.NameChanged("Sarah N. Nakato"),
+        )
+        assertTrue(taken.carTaken)
+        assertFalse(taken.canPay)
+        assertSame(taken, BookingReducer.reduce(taken, BookingMsg.Submitted))
     }
 
     @Test

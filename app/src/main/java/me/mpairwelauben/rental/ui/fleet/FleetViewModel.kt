@@ -1,5 +1,6 @@
 package me.mpairwelauben.rental.ui.fleet
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,18 @@ data class FleetUiState(
     val connection: ConnectionState = ConnectionState.Connecting,
     val loading: Boolean = true,
     val offline: Boolean = false,
+    /** Nothing saved and nothing downloaded yet, as on a first launch with no network. */
+    val noFleet: Boolean = true,
 )
+
+/** Why a picked range can't be booked. Days are counted like [RentalPeriod]: the end day is the return day. */
+enum class DatesProblem { RETURN_SAME_DAY, TOO_LONG }
+
+fun datesProblem(startDay: Long, endDay: Long): DatesProblem? = when {
+    endDay <= startDay -> DatesProblem.RETURN_SAME_DAY
+    endDay - startDay > RentalPeriod.MAX_DAYS -> DatesProblem.TOO_LONG
+    else -> null
+}
 
 /** Which cars to show and whether each is free for [period]. Pure, so it is tested without Android. */
 fun fleetRows(snapshot: FleetSnapshot, category: CarCategory?, period: RentalPeriod?): List<CarRow> =
@@ -40,11 +52,21 @@ fun fleetRows(snapshot: FleetSnapshot, category: CarCategory?, period: RentalPer
             CarRow(car, free, period?.let { Pricing.quote(car, it) })
         }
 
-class FleetViewModel(private val repository: FleetRepository, private val today: () -> Long) : ViewModel() {
+/** The chosen dates and category are in [savedState], so they come back if the system kills the app in the background. */
+class FleetViewModel(
+    private val repository: FleetRepository,
+    private val today: () -> Long,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
     private data class Filters(val category: CarCategory? = null, val period: RentalPeriod? = null)
     private data class Loading(val loading: Boolean = true, val offline: Boolean = false)
 
-    private val filters = MutableStateFlow(Filters())
+    private val filters = MutableStateFlow(
+        Filters(
+            category = savedState.get<String>(CATEGORY)?.let { name -> CarCategory.entries.find { it.name == name } },
+            period = savedState.get<LongArray>(PERIOD)?.let { RentalPeriod.of(it[0], it[1], today()) },
+        ),
+    )
     private val loading = MutableStateFlow(Loading())
 
     val state: StateFlow<FleetUiState> = combine(
@@ -60,6 +82,7 @@ class FleetViewModel(private val repository: FleetRepository, private val today:
             connection = connection,
             loading = loading.loading && snapshot.cars.isEmpty(),
             offline = loading.offline,
+            noFleet = snapshot.cars.isEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FleetUiState())
 
@@ -74,12 +97,22 @@ class FleetViewModel(private val repository: FleetRepository, private val today:
         }
     }
 
-    fun selectCategory(category: CarCategory?) = filters.update { it.copy(category = category) }
+    fun selectCategory(category: CarCategory?) {
+        filters.update { it.copy(category = category) }
+        savedState[CATEGORY] = category?.name
+    }
 
-    /** Ignores ranges the shared rules refuse (past dates, 0 days, more than 30). */
+    /** Ignores ranges the shared rules refuse (past dates, 0 days, more than 30). The date picker explains them first. */
     fun selectDates(startDay: Long, endDay: Long) {
-        RentalPeriod.of(startDay, endDay, today())?.let { period -> filters.update { it.copy(period = period) } }
+        val period = RentalPeriod.of(startDay, endDay, today()) ?: return
+        filters.update { it.copy(period = period) }
+        savedState[PERIOD] = longArrayOf(period.startDay, period.endDay)
     }
 
     fun todayDay(): Long = today()
+
+    private companion object {
+        const val CATEGORY = "category"
+        const val PERIOD = "period"
+    }
 }

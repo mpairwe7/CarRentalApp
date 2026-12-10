@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import me.mpairwelauben.rental.data.FakeRentalDao
 import me.mpairwelauben.rental.data.RoomBookingRepository
 import me.mpairwelauben.rental.shared.BookRequest
+import me.mpairwelauben.rental.shared.BookingProblem
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.FleetResponse
 import me.mpairwelauben.rental.shared.InMemoryRentalBackend
@@ -52,7 +53,7 @@ class BookCarUseCaseTest {
     fun `a car taken by someone else is refused with the reason`() = runTest {
         backend.book(request.copy(idempotencyKey = "other", renterName = "Okello John"))
         val outcome = assertIs<BookingOutcome.Refused>(useCase(LossyRemote())(request))
-        assertEquals(true, outcome.message.contains("just booked"))
+        assertEquals(BookingProblem.Reason.CAR_UNAVAILABLE, outcome.problem.reason)
     }
 
     @Test

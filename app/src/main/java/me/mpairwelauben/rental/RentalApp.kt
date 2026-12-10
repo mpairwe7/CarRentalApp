@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewmodel.CreationExtras
 import io.ktor.client.engine.okhttp.OkHttp
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import me.mpairwelauben.rental.data.CachedFleetRepository
 import me.mpairwelauben.rental.data.RoomBookingRepository
 import me.mpairwelauben.rental.data.MlKitPermitScanner
@@ -14,6 +17,7 @@ import me.mpairwelauben.rental.domain.BookCarUseCase
 import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.FleetRepository
 import me.mpairwelauben.rental.domain.PermitScanner
+import me.mpairwelauben.rental.ui.book.DriverDraft
 import me.mpairwelauben.rental.shared.AvailabilityFeed
 import me.mpairwelauben.rental.shared.RentalApi
 import me.mpairwelauben.rental.shared.RentalRemote
@@ -42,6 +46,10 @@ class AppContainer(context: Context) {
     val bookCar = BookCarUseCase(bookings)
     val scanner: PermitScanner = MlKitPermitScanner(context)
     val today: () -> Long = { LocalDate.now().toEpochDay() }
+    val driverDraft = DriverDraft()
+
+    /** Outlives screens, so work that must finish (saving a booking the server accepted) isn't cut off by Back. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
 val CreationExtras.container: AppContainer get() = (this[APPLICATION_KEY] as RentalApp).container

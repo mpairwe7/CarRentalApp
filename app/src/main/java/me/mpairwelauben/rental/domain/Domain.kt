@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import me.mpairwelauben.rental.shared.BookRequest
 import me.mpairwelauben.rental.shared.Booking
+import me.mpairwelauben.rental.shared.BookingProblem
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.PlacedBooking
 import me.mpairwelauben.rental.shared.BookingRejected
@@ -56,7 +57,7 @@ fun interface PermitScanner {
 
 sealed interface BookingOutcome {
     data class Booked(val placed: PlacedBooking) : BookingOutcome
-    data class Refused(val message: String) : BookingOutcome
+    data class Refused(val problem: BookingProblem) : BookingOutcome
     data object Unreachable : BookingOutcome
 }
 
@@ -72,7 +73,7 @@ class BookCarUseCase(
             try {
                 return BookingOutcome.Booked(bookings.place(request))
             } catch (e: BookingRejected) {
-                return BookingOutcome.Refused(e.problem.message)
+                return BookingOutcome.Refused(e.problem)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
