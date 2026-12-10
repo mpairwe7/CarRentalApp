@@ -30,7 +30,7 @@ Review date: 10 December 2026. Method: [audit-prompt.md](audit-prompt.md). Every
 
 **Phase 1.** Hold expiry, cancel, saved bookings and My bookings. Tests: 29 → 35, all passing, including expiry in availability, on read and by sweeper, refusing a late deposit, cancel before and after the start day, and the saved booking list.
 
-**Review hardening.** Code review of this work found more gaps, now fixed with tests (35 → 47):
+**Review hardening.** Code review of this work found more gaps, now fixed with tests (35 → 48):
 - A clock stepping back could revive an expired hold after another renter had booked over it; overdue holds are now stored as expired before a new booking is accepted.
 - If saving a new booking on the phone failed, the app retried and then dropped a booking the server had accepted; the renter now reaches its status screen either way.
 - A late poll reply could move a saved booking back from cancelled to confirmed; saved statuses now only move forward along the booking rules.
@@ -40,7 +40,7 @@ Review date: 10 December 2026. Method: [audit-prompt.md](audit-prompt.md). Every
 - A failed status write on the phone no longer hides the server's answer, and one failed request no longer stops My bookings refreshing the rest.
 - When a cancel reply is lost, the app asks for the status once before reporting failure, so a confirmed booking that was in fact cancelled shows as cancelled.
 - A hold that lapsed between the two checks of one booking request could be booked over without being stored as expired; availability now counts stored statuses only, after storing expiry.
-- If the phone can't save a booking, its status screen now says so, and each status check saves it again until it is listed in My bookings.
+- If the phone can't save a booking, its status screen now says so, and keeps checking and saving it, even after the booking is confirmed, until it is listed in My bookings.
 
 **Phase 2.** API 36, backup exclusions, announced errors. Lint: 0 errors. The unbundled ML Kit library adds no native code; the only native library (Compose graphics path) is 16 KB aligned on every ABI.
 

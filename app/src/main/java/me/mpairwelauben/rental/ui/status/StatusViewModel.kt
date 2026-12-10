@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -56,6 +57,8 @@ class StatusViewModel(
 
     private val cancel = MutableStateFlow(Cancel())
 
+    private val savedOnPhone = bookings.myBookings.map { saved -> saved.any { it.id == bookingId } }
+
     private val polling = flow {
         var failures = 0
         var latest: Booking? = null
@@ -65,7 +68,8 @@ class StatusViewModel(
                 latest = booking
                 failures = 0
                 emit(StatusUiState(booking))
-                if (booking.status != BookingStatus.AWAITING_DEPOSIT) return@flow
+                // Each poll also saves the booking on the phone, so keep going while that hasn't worked yet.
+                if (booking.status != BookingStatus.AWAITING_DEPOSIT && savedOnPhone.first()) return@flow
                 delay(pollMillis)
             } catch (e: CancellationException) {
                 throw e
@@ -75,8 +79,6 @@ class StatusViewModel(
             }
         }
     }
-
-    private val savedOnPhone = bookings.myBookings.map { saved -> saved.any { it.id == bookingId } }
 
     val state: StateFlow<StatusUiState> = combine(polling, cancel, savedOnPhone) { polled, cancel, savedOnPhone ->
         val booking = cancel.result ?: polled.booking

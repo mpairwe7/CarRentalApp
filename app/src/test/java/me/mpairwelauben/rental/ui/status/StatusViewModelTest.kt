@@ -110,4 +110,20 @@ class StatusViewModelTest {
 
         assertTrue(viewModel.state.value.savedOnPhone)
     }
+
+    @Test
+    fun `keeps trying to save a booking that was confirmed while the phone was full`() = runTest {
+        dao.failBookingWrites = true
+        repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        assertEquals(BookingStatus.CONFIRMED, viewModel.state.value.booking?.status)
+        assertFalse(viewModel.state.value.savedOnPhone)
+
+        dao.failBookingWrites = false
+        advanceTimeBy(1_001)
+
+        assertTrue(viewModel.state.value.savedOnPhone, "saved even though the status had already settled")
+    }
 }
