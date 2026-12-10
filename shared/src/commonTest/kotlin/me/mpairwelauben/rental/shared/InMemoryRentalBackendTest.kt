@@ -113,4 +113,15 @@ class InMemoryRentalBackendTest {
         assertIs<CancelResult.TooLate>(backend.cancel(confirmed.booking.id, confirmed.accessToken), "the rental has started")
         assertEquals(CancelResult.NotFound, backend.cancel(pending.booking.id, "guessed"))
     }
+
+    @Test
+    fun aHoldBookedOverStaysExpiredIfTheClockStepsBack() = runTest {
+        val first = assertIs<BookResult.Booked>(backend.book(request())).booking
+        now = window
+        val second = assertIs<BookResult.Booked>(backend.book(request(key = "k2", phone = "0701234567"))).booking
+
+        now = window - 1 // the server's wall clock is corrected backwards
+        assertEquals(null, backend.advance(first.id, BookingStatus.CONFIRMED), "the old hold can't be confirmed")
+        assertEquals(BookingStatus.CONFIRMED, backend.advance(second.id, BookingStatus.CONFIRMED)?.status)
+    }
 }

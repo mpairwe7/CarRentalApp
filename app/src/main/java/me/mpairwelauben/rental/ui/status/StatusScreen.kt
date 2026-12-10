@@ -1,7 +1,6 @@
 package me.mpairwelauben.rental.ui.status
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +42,16 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.your_booking)) }) }) { padding ->
         val booking = state.booking
         if (booking == null) {
-            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { CircularProgressIndicator() }
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator()
+                if (state.offline) {
+                    Text(stringResource(R.string.status_offline), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
             return@Scaffold
         }
         Column(
@@ -72,6 +80,7 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
                 }
             }
             if (state.cancelFailed) Text(stringResource(R.string.cancel_failed), color = MaterialTheme.colorScheme.error)
+            if (state.cancelRefused) Text(stringResource(R.string.cancel_refused), color = MaterialTheme.colorScheme.error)
             if (booking.status != BookingStatus.AWAITING_DEPOSIT) {
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.back_to_cars)) }
             }

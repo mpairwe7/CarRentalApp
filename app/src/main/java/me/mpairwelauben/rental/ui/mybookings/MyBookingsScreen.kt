@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.SavedBooking
@@ -38,6 +39,11 @@ import me.mpairwelauben.rental.ui.label
 class MyBookingsViewModel(bookings: BookingRepository) : ViewModel() {
     val bookings: StateFlow<List<SavedBooking>?> =
         bookings.myBookings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        // A hold may have expired, or a deposit cleared, since the renter last looked.
+        viewModelScope.launch { bookings.refreshSaved() }
+    }
 }
 
 @Composable

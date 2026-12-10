@@ -34,6 +34,9 @@ interface BookingRepository {
     /** Fetches the latest status and saves it. */
     suspend fun refresh(id: String, accessToken: String): Booking
 
+    /** Refreshes every saved booking that can still change. Offline, the saved statuses stay as they are. */
+    suspend fun refreshSaved()
+
     /** Asks to cancel and saves the result, which is the booking as it now stands. */
     suspend fun cancel(id: String, accessToken: String): Booking
 }

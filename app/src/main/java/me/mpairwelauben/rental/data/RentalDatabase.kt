@@ -15,6 +15,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import me.mpairwelauben.rental.shared.AvailabilityChanged
+import me.mpairwelauben.rental.shared.BookingFlow
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.Car
 import me.mpairwelauben.rental.shared.CarCategory
@@ -83,6 +84,19 @@ abstract class RentalDao {
 
     @Query("UPDATE my_bookings SET status = :status WHERE id = :id")
     abstract suspend fun updateBookingStatus(id: String, status: BookingStatus)
+
+    @Query("SELECT status FROM my_bookings WHERE id = :id")
+    abstract suspend fun bookingStatus(id: String): BookingStatus?
+
+    /**
+     * Saves [status] only if [BookingFlow] allows reaching it from the saved one. Replies can arrive out of
+     * order, so a poll answered before a cancellation must not move the booking back from cancelled to confirmed.
+     */
+    @Transaction
+    open suspend fun saveBookingStatus(id: String, status: BookingStatus) {
+        val saved = bookingStatus(id) ?: return
+        if (BookingFlow.canMove(saved, status)) updateBookingStatus(id, status)
+    }
 
     @Transaction
     open suspend fun replaceFleet(fleet: FleetResponse) {

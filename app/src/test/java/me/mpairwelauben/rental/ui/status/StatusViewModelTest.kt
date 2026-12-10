@@ -1,0 +1,79 @@
+package me.mpairwelauben.rental.ui.status
+
+import java.io.IOException
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import me.mpairwelauben.rental.data.FakeRentalDao
+import me.mpairwelauben.rental.data.RoomBookingRepository
+import me.mpairwelauben.rental.domain.BookingRepository
+import me.mpairwelauben.rental.shared.BookRequest
+import me.mpairwelauben.rental.shared.Booking
+import me.mpairwelauben.rental.shared.BookingStatus
+import me.mpairwelauben.rental.shared.InMemoryRentalBackend
+import me.mpairwelauben.rental.shared.RentalPeriod
+import me.mpairwelauben.rental.shared.asRemote
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StatusViewModelTest {
+    private var serverDay = 100L
+    private val backend = InMemoryRentalBackend(clock = { 0 }, today = { serverDay }, newId = { "b1" }, newToken = { "t1" })
+    private val repository = RoomBookingRepository(backend.asRemote(), FakeRentalDao(), clock = { 0 })
+    private val request = BookRequest("k1", "rav4", RentalPeriod(101, 103), "Sarah Nakato", "UG48217735", "0772123456")
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel(bookings: BookingRepository = repository) =
+        StatusViewModel("b1", "t1", bookings, today = { 100 }, pollMillis = 1_000)
+
+    @Test
+    fun `a cancellation whose reply was lost stops showing an error once the server confirms it`() = runTest {
+        repository.place(request)
+        val lostReply = object : BookingRepository by repository {
+            override suspend fun cancel(id: String, accessToken: String): Booking {
+                repository.cancel(id, accessToken)
+                throw IOException("connection reset")
+            }
+        }
+        val viewModel = viewModel(lostReply)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+        viewModel.cancel()
+        assertTrue(viewModel.state.value.cancelFailed)
+
+        advanceTimeBy(1_001) // the next poll
+        assertEquals(BookingStatus.CANCELLED, viewModel.state.value.booking?.status)
+        assertFalse(viewModel.state.value.cancelFailed)
+    }
+
+    @Test
+    fun `a refused cancellation says so and hides the button`() = runTest {
+        repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
+        serverDay = 101 // the server's day has reached the start day; the phone's hasn't
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        assertTrue(viewModel.state.value.canCancel, "by the phone's date it looks cancellable")
+
+        viewModel.cancel()
+
+        assertTrue(viewModel.state.value.cancelRefused)
+        assertFalse(viewModel.state.value.canCancel)
+        assertEquals(BookingStatus.CONFIRMED, viewModel.state.value.booking?.status)
+    }
+}

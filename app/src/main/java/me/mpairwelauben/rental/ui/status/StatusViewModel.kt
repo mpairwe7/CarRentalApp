@@ -21,11 +21,13 @@ data class StatusUiState(
     val offline: Boolean = false,
     val cancelling: Boolean = false,
     val cancelFailed: Boolean = false,
+    /** The server said no, for example because its day has reached the start day while the phone's hasn't. */
+    val cancelRefused: Boolean = false,
     val today: Long = 0,
 ) {
     /** Matches the server rule: awaiting the deposit, or confirmed and not yet started. */
     val canCancel: Boolean
-        get() = !cancelling && booking != null && (
+        get() = !cancelling && !cancelRefused && booking != null && (
             booking.status == BookingStatus.AWAITING_DEPOSIT ||
                 (booking.status == BookingStatus.CONFIRMED && booking.period.startDay > today)
             )
@@ -42,7 +44,12 @@ class StatusViewModel(
     private val today: () -> Long,
     pollMillis: Long = 3_000,
 ) : ViewModel() {
-    private data class Cancel(val running: Boolean = false, val failed: Boolean = false, val result: Booking? = null)
+    private data class Cancel(
+        val running: Boolean = false,
+        val failed: Boolean = false,
+        val refused: Boolean = false,
+        val result: Booking? = null,
+    )
 
     private val cancel = MutableStateFlow(Cancel())
 
@@ -67,10 +74,13 @@ class StatusViewModel(
     }
 
     val state: StateFlow<StatusUiState> = combine(polling, cancel) { polled, cancel ->
+        val booking = cancel.result ?: polled.booking
         polled.copy(
-            booking = cancel.result ?: polled.booking,
+            booking = booking,
             cancelling = cancel.running,
-            cancelFailed = cancel.failed,
+            // A lost reply can hide a cancellation that went through. Once the server shows it, there's no error.
+            cancelFailed = cancel.failed && booking?.status != BookingStatus.CANCELLED,
+            cancelRefused = cancel.refused,
             today = today(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatusUiState(today = today()))
@@ -80,7 +90,8 @@ class StatusViewModel(
         cancel.value = Cancel(running = true)
         viewModelScope.launch {
             cancel.value = try {
-                Cancel(result = bookings.cancel(bookingId, accessToken))
+                // The server answers a refusal with the booking as it stands, still holding the car.
+                bookings.cancel(bookingId, accessToken).let { Cancel(refused = it.status.holdsCar, result = it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

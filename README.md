@@ -55,7 +55,7 @@ A one-day rental is `RentalPeriod(day, day + 1)`, so a car returned on the 15th 
 
 ## Run it
 
-You need JDK 17 and the Android SDK (API 35). The emulator needs a Google Play system image for ML Kit.
+You need JDK 17 and the Android SDK (API 36). The emulator needs a Google Play system image for ML Kit.
 
 ```bash
 ./gradlew :server:run

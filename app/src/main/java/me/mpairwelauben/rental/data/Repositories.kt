@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.tasks.await
@@ -67,14 +68,33 @@ class RoomBookingRepository(
 
     override suspend fun place(request: BookRequest): PlacedBooking = remote.book(request).also { placed ->
         val b = placed.booking
-        dao.upsertBooking(SavedBookingEntity(b.id, placed.accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+        // The server has the booking now. If saving it here fails (a full disk), the renter still goes on to
+        // its status screen with the token in hand; it just isn't listed in My bookings. Letting the error out
+        // would make the caller retry, which can only fail the same way, and then drop the booking.
+        try {
+            dao.upsertBooking(SavedBookingEntity(b.id, placed.accessToken, b.carName, b.period.startDay, b.period.endDay, b.status, clock()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (ignored: Exception) {
+        }
     }
 
     override suspend fun refresh(id: String, accessToken: String): Booking =
-        remote.booking(id, accessToken).also { dao.updateBookingStatus(it.id, it.status) }
+        remote.booking(id, accessToken).also { dao.saveBookingStatus(it.id, it.status) }
+
+    override suspend fun refreshSaved() {
+        try {
+            // Only bookings that still hold a car can change; the rest are final.
+            dao.observeMyBookings().first().filter { it.status.holdsCar }.forEach { refresh(it.id, it.accessToken) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (offline: Exception) {
+            // Keep the saved statuses; the list still works offline.
+        }
+    }
 
     override suspend fun cancel(id: String, accessToken: String): Booking =
-        remote.cancelBooking(id, accessToken).also { dao.updateBookingStatus(it.id, it.status) }
+        remote.cancelBooking(id, accessToken).also { dao.saveBookingStatus(it.id, it.status) }
 }
 
 /** Reads the permit with ML Kit's on-device Latin text recogniser. Works offline once Play services has the model. */

@@ -1,6 +1,7 @@
 package me.mpairwelauben.rental.data
 
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.mpairwelauben.rental.shared.BookRequest
@@ -37,5 +38,40 @@ class RoomBookingRepositoryTest {
 
         repository.cancel("b1", "t1")
         assertEquals(BookingStatus.CANCELLED, repository.myBookings.first().single().status)
+    }
+
+    @Test
+    fun `a booking the server accepted is still returned when saving it fails`() = runTest {
+        dao.failBookingWrites = true
+
+        val placed = repository.place(request)
+
+        assertEquals("t1", placed.accessToken, "the renter can still open its status screen")
+        assertTrue(repository.myBookings.first().isEmpty())
+    }
+
+    @Test
+    fun `a late poll reply can't undo a cancellation`() = runTest {
+        repository.place(request)
+        backend.advance("b1", BookingStatus.CONFIRMED)
+        repository.cancel("b1", "t1")
+
+        // A poll the server answered with CONFIRMED before the cancellation reached it.
+        dao.saveBookingStatus("b1", BookingStatus.CONFIRMED)
+
+        assertEquals(BookingStatus.CANCELLED, repository.myBookings.first().single().status)
+    }
+
+    @Test
+    fun `opening My bookings catches up on holds that expired meanwhile`() = runTest {
+        var now = 0L
+        val backend = InMemoryRentalBackend(clock = { now }, today = { 100 }, newId = { "b1" }, newToken = { "t1" })
+        val repository = RoomBookingRepository(backend.asRemote(), dao, clock = { 7 })
+        repository.place(request)
+        now = InMemoryRentalBackend.DEFAULT_HOLD_WINDOW_MILLIS
+
+        repository.refreshSaved()
+
+        assertEquals(BookingStatus.EXPIRED, repository.myBookings.first().single().status)
     }
 }

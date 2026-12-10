@@ -94,6 +94,9 @@ class InMemoryRentalBackend(
         if (name.length !in 2..60) return@withLock invalid("Enter the driver's full name")
         if (permit == null) return@withLock invalid("Enter a valid driving permit number")
         if (payer == null) return@withLock invalid("Enter an MTN or Airtel Uganda number")
+        // Store overdue holds on this car as EXPIRED before booking over them. Otherwise a clock that steps
+        // back could make the old hold current again, and both bookings could be confirmed.
+        bookings.values.filter { it.carId == car.id }.map { it.id }.forEach { current(it) }
         if (busyFor(car.id).any { it.overlaps(period) }) {
             return@withLock rejected(
                 BookingProblem.Reason.CAR_UNAVAILABLE,

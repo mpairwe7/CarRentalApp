@@ -45,6 +45,7 @@
     <string name="status_expired">The payment wasn\'t approved in time, so the car was released. No money was taken.</string>
     <string name="cancel_booking">Cancel booking</string>
     <string name="cancel_failed">Couldn\'t cancel. Check your connection and try again.</string>
+    <string name="cancel_refused">This booking can no longer be cancelled in the app, because the rental has started. Contact the branch.</string>
     <string name="my_bookings">My bookings</string>
     <string name="no_bookings">You haven\'t booked a car from this phone yet.</string>
     <string name="label_awaiting_deposit">Awaiting payment</string>
