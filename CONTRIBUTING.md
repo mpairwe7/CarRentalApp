@@ -5,16 +5,17 @@ Every change reaches `main` through a pull request. Nothing is committed to `mai
 ## Land a change
 
 1. Branch from `main`. Name the branch for the change, for example `fix/cancel-dialog`.
-2. Make the change with its tests and its docs. A decision that changes the architecture gets an ADR in `docs/adr/`.
+2. Make the change with its tests and its docs. [docs/README.md](docs/README.md) says which page describes what. A decision that changes the architecture gets a record. See [Record a decision](docs/runbooks/record-a-decision.md).
 3. Run what CI runs:
 
    ```
+   python3 scripts/check_docs.py
    ./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
    ```
 
    On macOS, also run `./gradlew :shared:iosSimulatorArm64Test`. CI runs that check on a macOS machine, so a change to `shared` can pass on Linux and still fail there.
 
-4. Open a pull request. CI builds and tests on Linux and macOS, and CodeRabbit reviews the diff.
+4. Open a pull request. CI builds and tests on Linux and macOS, and CodeRabbit reviews the diff. If a check fails, see [Fix a failing CI run](docs/runbooks/fix-a-failing-ci-run.md).
 5. Fix each CodeRabbit comment, or answer it with the reason it doesn't apply. Then resolve the thread.
 6. If `main` has moved, merge it into the branch and resolve the conflicts.
 7. When every check passes and no review thread is open, merge with a squash and delete the branch.

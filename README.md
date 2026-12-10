@@ -33,7 +33,7 @@ A one-day rental is `RentalPeriod(day, day + 1)`, so a car returned on the 15th 
 
 **The permit is read on the device.** Tapping Scan opens the photo picker, which needs no storage permission. ML Kit's Latin text recogniser reads the photo, and `PermitNumber.findIn` picks the number out of the text: it prefers the token after a "No" label, and ignores dates. The model comes from Google Play services, so it isn't bundled in the APK, and recognition works without a network.
 
-**Booking can't charge twice, and only the renter can read it.** The idempotency key lives in the screen's saved state, so it survives the app being killed. Network failures are retried with the same key. Placing a booking returns a private access token, and reading the booking needs it, so a booking id alone never reveals a renter's name, permit or phone.
+**Booking can't charge twice, and only the renter can read it.** Each checkout has one idempotency key. The app keeps it while the checkout is open, and in the screen's saved state, so it survives the renter leaving the screen and the app being killed. Network failures are retried with the same key. Placing a booking returns a private access token, and reading the booking needs it, so a booking id alone never reveals a renter's name, permit or phone.
 
 **The status screen polls.** Waiting a few seconds for a deposit doesn't justify a socket, so it polls every 3 seconds and stops when the deposit settles.
 
@@ -51,14 +51,14 @@ A one-day rental is `RentalPeriod(day, day + 1)`, so a car returned on the 15th 
 | Offline-first | `CachedFleetRepository` with Room, live updates applied in transactions |
 | Mobile money | `MobileMoneyNumber`, deposit flow and failure path |
 | Kotlin Multiplatform | `shared` builds for the JVM and iOS; CI runs its tests on both |
-| Accessibility (WCAG 2.2 AA) | Headings, live regions, field errors and autofill types in each screen; checked in `ScreenBehaviourTest` |
+| Accessibility (WCAG 2.2 AA) | Headings, live regions, field errors and autofill types in each screen, checked in `ScreenBehaviourTest`. Google's Accessibility Test Framework runs on every drawn screen in `ScreenshotTest`, [ADR-0008](docs/adr/ADR-0008-accessibility-checks-on-the-jvm.md) |
 | Adaptive layouts | Adaptive fleet grid, `Modifier.contentWidth()` in `ui/theme/Theme.kt`, [ADR-0007](docs/adr/ADR-0007-adaptive-layouts-from-content-constraints.md) |
 | Unit tests | `shared/src/commonTest`, `app/src/test`, `server/src/test` |
 | UI tests and screenshots | `app/src/test/.../ui`: Compose tests on the JVM with Robolectric |
 
 ## Run it
 
-You need JDK 17 and the Android SDK (API 36). The emulator needs a Google Play system image for ML Kit.
+You need JDK 17 and the Android SDK (API 36). The emulator needs a Google Play system image for ML Kit. For a first run with the expected output at each step, follow [Set up the project and book a car](docs/setup.md).
 
 ```bash
 ./gradlew :server:run
@@ -79,7 +79,9 @@ It keeps everything in memory, so restarting it clears bookings.
 ./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest
 ```
 
-The app tests include Compose UI tests that run on the JVM with Robolectric. They also render every screen at phone, 200% text, landscape, foldable, tablet and dark settings into `app/build/screenshots/`.
+The app tests include Compose UI tests that run on the JVM with Robolectric. They also render every screen at phone, 200% text, landscape, foldable, tablet and dark settings into `app/build/screenshots/`, and fail if a render has an accessibility problem that Google's Accessibility Test Framework can detect.
+
+`python3 scripts/check_docs.py` checks that the docs point at files and tests that exist.
 
 On macOS, `./gradlew :shared:iosSimulatorArm64Test` runs the shared tests on the iOS simulator.
 
@@ -89,9 +91,16 @@ The December 2026 audit of user flows, UX and robustness is in [docs/quality/ux-
 
 The second pass, [docs/quality/a11y-adaptive-audit-2026-12.md](docs/quality/a11y-adaptive-audit-2026-12.md), covers flow gaps, WCAG 2.2 AA and large screens. It added a confirmation before cancelling, kept bookings safe when the renter leaves mid-request, explained form errors, made text readable at 200%, and laid the app out for foldables and tablets ahead of Google Play's April 2027 adaptive requirement.
 
-## Decisions
+## Documentation
 
-See [docs/adr](docs/adr/README.md).
+[docs/README.md](docs/README.md) is the map. The main pages:
+
+- [Set up the project and book a car](docs/setup.md), a tutorial
+- [Architecture](docs/architecture.md), in arc42 form with C4 diagrams
+- [HTTP and WebSocket API](docs/reference/api.md) and [Configuration](docs/reference/configuration.md)
+- [Runbooks](docs/runbooks/README.md), one task each
+- [Decision records](docs/adr/README.md), in MADR form
+- [Traceability](docs/traceability.md), from each requirement to the test that proves it
 
 ## Contributing
 
