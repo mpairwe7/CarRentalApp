@@ -93,6 +93,10 @@ The second pass, [docs/quality/a11y-adaptive-audit-2026-12.md](docs/quality/a11y
 
 See [docs/adr](docs/adr/README.md).
 
+## Contributing
+
+Every change lands through a pull request that CI and CodeRabbit check. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps.
+
 ## License
 
 [MIT](LICENSE)
