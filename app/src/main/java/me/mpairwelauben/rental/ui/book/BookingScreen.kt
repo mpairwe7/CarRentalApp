@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.shared.Quote
+import me.mpairwelauben.rental.shared.RenterName
 import me.mpairwelauben.rental.shared.Ugx
 import me.mpairwelauben.rental.ui.ViewModels
 import me.mpairwelauben.rental.ui.theme.contentWidth
@@ -126,11 +127,14 @@ fun BookingScreen(
             val permitError = state.showErrors && !state.permitValid
             val phoneError = state.showErrors && state.phoneNetwork == null
             val focus = remember { List(3) { FocusRequester() } }
+            // Counted from when this screen was built, so rotating or unfolding doesn't move focus without a tap.
+            val submitsWhenShown = remember { state.invalidSubmits }
             LaunchedEffect(state.invalidSubmits) {
+                if (state.invalidSubmits == submitsWhenShown) return@LaunchedEffect
                 listOf(nameError, permitError, phoneError).indexOf(true).takeIf { it >= 0 }?.let { focus[it].requestFocus() }
             }
 
-            val nameErrorText = stringResource(R.string.error_name)
+            val nameErrorText = pluralStringResource(R.plurals.error_name, RenterName.MAX_LENGTH, RenterName.MAX_LENGTH)
             OutlinedTextField(
                 value = state.name,
                 onValueChange = onName,

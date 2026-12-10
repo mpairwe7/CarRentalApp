@@ -34,6 +34,7 @@ Every finding points at code, a test or a screenshot. Screenshots come from `Scr
 | CAR-14 | Book | Pay stayed greyed out with no reason when a field was wrong, for example a Safaricom number or a 61-character name | High | WCAG 3.3.1 Error Identification, 3.3.3 Error Suggestion | Pay stays enabled. Tapping it shows each field's error, reads it aloud and moves focus to the first wrong field | 1 | Fixed |
 | CAR-22 | Browse, My bookings | At 200% text, car rows clipped names, prices and availability ("yota Vitz", "UGX 270,0"). Rows were text buttons, which clip their content | High | WCAG 1.4.4 Resize Text | Rows are clickable list items | 2 | Fixed |
 | CAR-24 | Status | The status screen didn't scroll. In landscape or with large text, the cancel error and "Back to cars" were off screen | High | WCAG 1.4.10 Reflow | The screen scrolls | 2 | Fixed |
+| CAR-41 | Book | After Back during a slow request, opening the same car again and paying started a second checkout. The renter's own hold made the app say someone else had booked the car, and a booking whose reply was lost couldn't be reached. Found by the independent review of CAR-12 | Medium | Idempotent retries; [ADR-0006](../adr/ADR-0006-booking-requests-outlive-the-screen.md) | The checkout key is kept per car and dates until the desk answers, so paying again returns the first booking. The notice now says the car "was just booked" | 1 | Fixed |
 | CAR-15 | Book | After "someone just booked this car", Pay stayed enabled and every tap failed again | Medium | No dead ends | The refusal sticks and offers "Choose another car" | 1 | Fixed |
 | CAR-17 | Browse | Picking more than 30 days closed the date picker and silently kept the old dates. A same-day return left OK greyed out with no reason | Medium | WCAG 3.3.1 | The picker says why and keeps OK disabled | 1 | Fixed |
 | CAR-18 | Browse | A first launch with no network said "No cars match. Try another category." | Medium | Distinct empty and offline states | "Couldn't load the cars. Check your connection" and Try again | 1 | Fixed |
@@ -50,6 +51,11 @@ Every finding points at code, a test or a screenshot. Screenshots come from `Scr
 | CAR-29 | Book, Status | No headings to navigate by | Low | WCAG 1.3.1, 2.4.6 | The car name and the status headline are headings | 2 | Fixed |
 | CAR-30 | Browse | Rows didn't say whether a tap books the car or opens the date picker | Low | WCAG 4.1.2 | Click labels: "book this car", "choose your dates" | 2 | Fixed |
 | CAR-31 | All | Date ranges were read as "right arrow" | Low | Screen-reader legibility | "Sat 12 Dec to Tue 15 Dec" | 1 | Fixed |
+| CAR-42 | Book | After one wrong tap on Pay, rotating or unfolding the phone moved focus to a field and opened the keyboard with no tap | Low | WCAG 3.2 Predictable; Play Tier 3 Config_Changes | Focus moves only when Pay is tapped on the screen as shown | 2 | Fixed |
+| CAR-43 | Browse | On a first launch with no network, the status line said "showing the saved fleet" above "Couldn't load the cars", and the screen reader announced the wrong one | Low | WCAG 4.1.3 Status Messages | The saved-fleet notice shows only when saved cars are shown. "Couldn't load the cars" is announced | 2 | Fixed |
+| CAR-44 | Browse | On a slow phone, "No cars are available" could flash, and be announced, before the downloaded cars appeared | Low | WCAG 4.1.3 | The spinner stays until the list has the cars, or a fresh read finds none | 1 | Fixed |
+| CAR-45 | Status | The payment deadline ignored the phone's 12 or 24-hour clock setting | Low | Android date and time formatting | `DateFormat.getTimeFormat` | 1 | Fixed |
+| CAR-46 | Book | A name over 60 characters got "Enter the driver's full name", with no mention of the limit | Low | WCAG 3.3.3 Error Suggestion | The message gives the limit | 1 | Fixed |
 | CAR-33 | All | In landscape, content could sit under a camera cutout. Material3 1.3's Scaffold insets leave cutouts out, and Android 15 and later draw edge to edge | Low | Android edge-to-edge guidance | Root padding for horizontal cutouts | 3 | Fixed, not checked on a cutout device |
 | CAR-34 | Book | With the keyboard open, the form counted the navigation bar twice | Low | Window insets | `consumeWindowInsets` before `imePadding` | 3 | Fixed |
 | CAR-35 | All | Dark mode launched on a white window. The app had no launcher icon, so Android showed a generic one, and no themed icon | Low | Android 13 themed icons | Night window theme; adaptive icon with a monochrome layer | 3 | Fixed |
@@ -76,6 +82,8 @@ In landscape, before and after. Before, "Back to cars" is below the screen and c
 
 **Phase 3, adaptive.** Tests: 62 to 65. Tests at 1280dp check that a form field is at most 600dp wide and that two cars sit side by side, and a test at 150% text in landscape checks that "Back to cars" can be reached. Lint reports no issues. `ScreenshotTest` adds 36 renders, six screens at six profiles, for people to review. They assert nothing.
 
+**Review round.** An independent reviewer read the three phases and found no blocking bug, and seven smaller gaps. Six are fixed here as CAR-41 to CAR-46, and the seventh was a test that left a coroutine scope open. Tests: 65 to 70. Each new test failed before its fix. They cover paying again after a lost reply, focus staying put when the screen is rebuilt, the first-launch offline message, the first-launch spinner, and the deadline on a 24-hour clock.
+
 ## Play adaptive Tier 3, required from April 2027
 
 | Requirement | Status |
@@ -94,6 +102,7 @@ In landscape, before and after. Before, "Back to cars" is below the screen and c
 - **CAR-38. Tier 3 on real hardware before April 2027.** Run T-Config_Orientation on the 1:1 and 4:3 foldable emulators, split screen, and a stylus. For Tier 2, consider a list-detail layout (fleet beside the booking form) and keyboard shortcuts.
 - **CAR-39. Robolectric runs SDK 35.** Its SDK 36 runtime needs Java 21, and the build uses 17. Move the build to JDK 21.
 - **CAR-40. Compose BOM 2025.06.01 is 18 months old.** 2026.12.00 is current. Upgrade in its own change, then drop the cutout padding if Material3's insets cover it.
+- **CAR-47. Changing the permit or phone after "Couldn't reach the rental desk".** The next Pay resends the same checkout key with different details, and the server refuses it once as a reused checkout. If the first attempt did reach the server, the car then reads as taken until its 10-minute hold lapses. No money moves, because the prompt went to the old number. A fix needs the server to tell the phone which booking the key made.
 - **Localisation.** Every string is in resources, with plurals. Only English exists, and server refusal messages other than "car taken" are still the server's English text.
 
 ## Sources

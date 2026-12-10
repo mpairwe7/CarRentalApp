@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +60,8 @@ class FleetViewModel(
     private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private data class Filters(val category: CarCategory? = null, val period: RentalPeriod? = null)
-    private data class Loading(val loading: Boolean = true, val offline: Boolean = false)
+    /** [foundNoCars] comes from a fresh read after the download, so the spinner stays until the list itself has the cars. */
+    private data class Refresh(val offline: Boolean = false, val foundNoCars: Boolean = false)
 
     private val filters = MutableStateFlow(
         Filters(
@@ -67,21 +69,21 @@ class FleetViewModel(
             period = savedState.get<LongArray>(PERIOD)?.let { RentalPeriod.of(it[0], it[1], today()) },
         ),
     )
-    private val loading = MutableStateFlow(Loading())
+    private val lastRefresh = MutableStateFlow(Refresh())
 
     val state: StateFlow<FleetUiState> = combine(
         repository.fleet,
         repository.live().onStart { emit(ConnectionState.Connecting) },
         filters,
-        loading,
-    ) { snapshot, connection, filters, loading ->
+        lastRefresh,
+    ) { snapshot, connection, filters, refresh ->
         FleetUiState(
             rows = fleetRows(snapshot, filters.category, filters.period),
             category = filters.category,
             period = filters.period,
             connection = connection,
-            loading = loading.loading && snapshot.cars.isEmpty(),
-            offline = loading.offline,
+            loading = snapshot.cars.isEmpty() && !refresh.foundNoCars,
+            offline = refresh.offline,
             noFleet = snapshot.cars.isEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FleetUiState())
@@ -92,8 +94,9 @@ class FleetViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            loading.value = Loading(loading = true)
-            loading.value = Loading(loading = false, offline = !repository.refresh())
+            lastRefresh.value = Refresh()
+            val offline = !repository.refresh()
+            lastRefresh.value = Refresh(offline, foundNoCars = repository.fleet.first().cars.isEmpty())
         }
     }
 

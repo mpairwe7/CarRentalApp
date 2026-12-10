@@ -38,10 +38,13 @@
     <string name="notice_car_gone">This car is no longer in the fleet. Go back and pick another.</string>
     <string name="notice_no_permit">Couldn\'t find a permit number in that photo. Type it instead.</string>
     <string name="notice_scan_failed">Couldn\'t read that photo. Type the number instead.</string>
-    <string name="error_name">Enter the driver\'s full name, as on the permit</string>
+    <plurals name="error_name">
+        <item quantity="one">Enter the driver\'s full name, as on the permit, in up to %1$d character</item>
+        <item quantity="other">Enter the driver\'s full name, as on the permit, in up to %1$d characters</item>
+    </plurals>
     <string name="error_permit">Enter the 6 to 12 letters and numbers from the permit</string>
     <string name="error_phone">Enter an MTN or Airtel Uganda number, like 0772 123456</string>
-    <string name="notice_car_taken">Someone else just booked %1$s for some of these days. Choose another car or other dates; your details stay filled in.</string>
+    <string name="notice_car_taken">%1$s was just booked for some of these days. Choose another car or other dates; your details stay filled in.</string>
     <string name="choose_another_car">Choose another car</string>
     <string name="notice_unreachable">Couldn\'t reach the rental desk. Check your connection and try again; you won\'t be charged twice.</string>
     <string name="your_booking">Your booking</string>

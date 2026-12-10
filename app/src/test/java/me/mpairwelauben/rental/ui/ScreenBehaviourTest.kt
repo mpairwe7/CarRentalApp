@@ -1,5 +1,8 @@
 package me.mpairwelauben.rental.ui
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isHeading
@@ -33,6 +37,7 @@ import kotlin.test.assertTrue
 import me.mpairwelauben.rental.domain.FleetSnapshot
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.BookingStatus
+import me.mpairwelauben.rental.shared.ConnectionState
 import me.mpairwelauben.rental.shared.RentalPeriod
 import me.mpairwelauben.rental.shared.SampleFleet
 import me.mpairwelauben.rental.shared.Ugx
@@ -51,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
@@ -94,6 +100,24 @@ class ScreenBehaviourTest {
         rule.onNodeWithText("Enter an MTN or Airtel Uganda number, like 0772 123456").assertExists()
         rule.onNode(hasSetTextAction() and hasText("0712 345678")).assertIsFocused()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Enter an MTN or Airtel Uganda number, like 0772 123456"))
+    }
+
+    @Test
+    fun `rebuilding the screen after a wrong Pay, as on rotating or unfolding, leaves focus alone`() {
+        val shown = BookingState(RentalPeriod(101, 103), car = car, name = "Sarah Nakato", permit = "UG48217735", phone = "0712 345678", invalidSubmits = 1)
+        rule.setContent { RentalTheme { BookingScreen(shown, {}, {}, {}, {}, {}, {}) } }
+
+        rule.onNode(hasSetTextAction() and hasText("0712 345678")).assertIsNotFocused()
+    }
+
+    @Test
+    fun `a first launch with no network says the cars couldn't load, not that saved ones are shown`() {
+        rule.setContent {
+            RentalTheme { FleetScreen(FleetUiState(connection = ConnectionState.Offline(4_000), loading = false, offline = true), {}, {}, {}, {}, {}) }
+        }
+
+        rule.onNodeWithText("showing the saved fleet", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Couldn't load the cars", substring = true).assert(isAnnounced)
     }
 
     @Test
@@ -152,6 +176,16 @@ class ScreenBehaviourTest {
         val second = rule.onNodeWithText("Toyota Premio", substring = true).getUnclippedBoundsInRoot()
         assertEquals(first.top, second.top)
         assertTrue(second.left >= first.right, "the second car starts where the first ends")
+    }
+
+    @Test
+    fun `the payment deadline follows the phone's 24-hour clock`() {
+        ShadowSettings.set24HourTimeFormat(true)
+        val deadline = Instant.parse("2026-12-12T14:32:00Z").atZone(ZoneId.systemDefault())
+        val awaiting = booking.copy(status = BookingStatus.AWAITING_DEPOSIT, holdExpiresAt = deadline.toInstant().toEpochMilli())
+        rule.setContent { RentalTheme { StatusScreen(StatusUiState(awaiting, today = 100), {}, {}) } }
+
+        rule.onNodeWithText("Approve by ${deadline.format(DateTimeFormatter.ofPattern("HH:mm"))}.", substring = true).assertExists()
     }
 
     @Test

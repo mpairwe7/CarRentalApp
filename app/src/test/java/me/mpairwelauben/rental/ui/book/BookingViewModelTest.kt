@@ -2,18 +2,19 @@ package me.mpairwelauben.rental.ui.book
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -55,8 +56,9 @@ class BookingViewModelTest {
         saved: SavedStateHandle = SavedStateHandle(),
         draft: DriverDraft = DriverDraft(),
         bookings: BookingRepository = repository,
-        appScope: CoroutineScope = MainScope(),
-    ) = BookingViewModel("rav4", RentalPeriod(101, 103), saved, fleet, BookCarUseCase(bookings), { "" }, draft, appScope)
+        checkouts: OpenCheckouts = OpenCheckouts(),
+        appScope: CoroutineScope,
+    ) = BookingViewModel("rav4", RentalPeriod(101, 103), saved, fleet, BookCarUseCase(bookings), { "" }, draft, checkouts, appScope)
 
     private fun BookingViewModel.fillIn() {
         onNameChange("Sarah Nakato")
@@ -81,13 +83,34 @@ class BookingViewModelTest {
     }
 
     @Test
-    fun `the form comes back after the app is killed, and the details carry over to the next car`() {
+    fun `coming back after the reply was lost finds that booking instead of calling the car taken`() = runTest {
+        val lostReply = object : BookingRepository by repository {
+            override suspend fun place(request: BookRequest) = backend.book(request).let { throw IOException("reply lost") }
+        }
+        val checkouts = OpenCheckouts()
+        val draft = DriverDraft()
+        val first = viewModel(draft = draft, bookings = lostReply, checkouts = checkouts, appScope = backgroundScope).apply { fillIn() }
+        first.submit()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(Notice.Unreachable, first.state.value.notice, "every retry lost its reply")
+
+        val again = viewModel(draft = draft, checkouts = checkouts, appScope = backgroundScope)
+        again.submit()
+        runCurrent()
+
+        assertEquals("b1", again.state.value.booked?.booking?.id)
+        assertEquals(listOf("b1"), dao.observeMyBookings().first().map { it.id })
+    }
+
+    @Test
+    fun `the form comes back after the app is killed, and the details carry over to the next car`() = runTest {
         val saved = SavedStateHandle()
         val draft = DriverDraft()
-        viewModel(saved, draft).fillIn()
+        viewModel(saved, draft, appScope = backgroundScope).fillIn()
 
-        assertEquals("Sarah Nakato", viewModel(saved, DriverDraft()).state.value.name, "process death keeps saved state only")
-        val nextCar = viewModel(SavedStateHandle(), draft).state.value
+        assertEquals("Sarah Nakato", viewModel(saved, DriverDraft(), appScope = backgroundScope).state.value.name, "process death keeps saved state only")
+        val nextCar = viewModel(SavedStateHandle(), draft, appScope = backgroundScope).state.value
         assertEquals("UG48217735", nextCar.permit)
         assertEquals("0772123456", nextCar.phone)
     }

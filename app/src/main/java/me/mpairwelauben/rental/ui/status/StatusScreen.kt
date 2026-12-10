@@ -1,5 +1,6 @@
 package me.mpairwelauben.rental.ui.status
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -36,10 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Date
 import me.mpairwelauben.rental.R
 import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.ui.ViewModels
@@ -148,6 +147,6 @@ fun StatusScreen(state: StatusUiState, onDone: () -> Unit, onCancel: () -> Unit)
     }
 }
 
-/** "14:32" in the phone's time zone and clock style. */
-private fun formatTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+/** "14:32" or "2:32 PM", by the phone's time zone and its 12 or 24-hour setting. */
+@Composable
+private fun formatTime(epochMillis: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(epochMillis))

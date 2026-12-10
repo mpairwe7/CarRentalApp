@@ -60,7 +60,7 @@ object ViewModels {
             val route = handle.toRoute<Destination.Book>()
             BookingViewModel(
                 route.carId, RentalPeriod(route.startDay, route.endDay), handle,
-                container.fleet, container.bookCar, container.scanner, container.driverDraft, container.appScope,
+                container.fleet, container.bookCar, container.scanner, container.driverDraft, container.checkouts, container.appScope,
             )
         }
     }

@@ -2,10 +2,15 @@ package me.mpairwelauben.rental.ui.fleet
 
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -61,6 +66,27 @@ class FleetRowsTest {
         assertNull(datesProblem(100, 101))
         assertNull(datesProblem(100, 130))
         assertEquals(DatesProblem.TOO_LONG, datesProblem(100, 131))
+    }
+
+    @Test
+    fun `on a first launch the spinner stays until the downloaded cars are on screen`() = runTest {
+        val cars = FleetSnapshot(SampleFleet.cars, emptyMap())
+        var saved = FleetSnapshot(emptyList(), emptyMap())
+        val download = CompletableDeferred<Unit>()
+        val changes = MutableSharedFlow<FleetSnapshot>()
+        val slowPhone = object : FleetRepository {
+            override val fleet get() = flow { emit(saved); emitAll(changes) }
+            override suspend fun refresh() = download.await().let { saved = cars; true }
+            override fun live() = emptyFlow<ConnectionState>()
+        }
+        val viewModel = FleetViewModel(slowPhone, today = { 100 })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+        download.complete(Unit)
+        assertTrue(viewModel.state.value.loading, "the cars are saved, but the open list hasn't been told yet")
+
+        changes.emit(cars)
+        assertEquals(SampleFleet.cars.size, viewModel.state.value.rows.size)
     }
 
     @Test

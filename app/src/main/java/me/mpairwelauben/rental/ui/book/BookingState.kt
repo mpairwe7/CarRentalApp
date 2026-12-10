@@ -31,7 +31,7 @@ data class BookingState(
     val booked: PlacedBooking? = null,
     /** Taps on Pay while a field was missing or wrong. Field errors show from the first; each moves focus to the first wrong field. */
     val invalidSubmits: Int = 0,
-    /** Someone else booked the car for some of these days. Sticky: editing the form can't make it free again. */
+    /** The car is booked for some of these days. Sticky: editing the form can't make it free again. */
     val carTaken: Boolean = false,
     /** The permit number came from a photo, so the renter is asked to check it against the permit. */
     val permitScanned: Boolean = false,

@@ -124,7 +124,7 @@ fun FleetScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
                     // Announce only the stale-data notice: reconnect attempts would talk over the renter every few seconds.
-                    .semantics { if (state.offline) liveRegion = LiveRegionMode.Polite },
+                    .semantics { if (state.showingSaved) liveRegion = LiveRegionMode.Polite },
             )
             OutlinedButton(onClick = onPickDates, modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth()) {
                 Icon(Icons.Outlined.DateRange, contentDescription = null)
@@ -149,7 +149,10 @@ fun FleetScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(if (state.offline) R.string.fleet_unavailable_offline else R.string.no_cars_available))
+                    Text(
+                        stringResource(if (state.offline) R.string.fleet_unavailable_offline else R.string.no_cars_available),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                     OutlinedButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
                 }
                 state.rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
@@ -170,8 +173,10 @@ private fun FleetUiState.statusLine(): String {
         ConnectionState.Connecting -> stringResource(R.string.connecting)
         is ConnectionState.Offline -> stringResource(R.string.offline_retrying, (c.retryInMillis / 1_000).toInt().coerceAtLeast(1))
     }
-    return if (offline) stringResource(R.string.showing_saved_fleet) else connection
+    return if (showingSaved) stringResource(R.string.showing_saved_fleet) else connection
 }
+
+private val FleetUiState.showingSaved get() = offline && !noFleet
 
 @Composable
 private fun CarListItem(row: CarRow, chosenDates: Boolean, onCar: (CarRow) -> Unit) {

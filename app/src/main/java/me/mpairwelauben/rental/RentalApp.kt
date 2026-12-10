@@ -18,6 +18,7 @@ import me.mpairwelauben.rental.domain.BookingRepository
 import me.mpairwelauben.rental.domain.FleetRepository
 import me.mpairwelauben.rental.domain.PermitScanner
 import me.mpairwelauben.rental.ui.book.DriverDraft
+import me.mpairwelauben.rental.ui.book.OpenCheckouts
 import me.mpairwelauben.rental.shared.AvailabilityFeed
 import me.mpairwelauben.rental.shared.RentalApi
 import me.mpairwelauben.rental.shared.RentalRemote
@@ -47,6 +48,7 @@ class AppContainer(context: Context) {
     val scanner: PermitScanner = MlKitPermitScanner(context)
     val today: () -> Long = { LocalDate.now().toEpochDay() }
     val driverDraft = DriverDraft()
+    val checkouts = OpenCheckouts()
 
     /** Outlives screens, so work that must finish (saving a booking the server accepted) isn't cut off by Back. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

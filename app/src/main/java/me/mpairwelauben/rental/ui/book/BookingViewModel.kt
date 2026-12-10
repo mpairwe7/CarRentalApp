@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -25,17 +26,32 @@ import me.mpairwelauben.rental.shared.RentalPeriod
 class DriverDraft(var name: String = "", var permit: String = "", var phone: String = "")
 
 /**
+ * Idempotency keys of checkouts the rental desk hasn't answered, by car and dates. Coming back to the same car and
+ * dates resends the key, so a booking whose reply was lost comes back instead of being refused as taken.
+ */
+class OpenCheckouts {
+    private val keys = ConcurrentHashMap<Pair<String, RentalPeriod>, String>()
+
+    fun key(carId: String, period: RentalPeriod): String = keys.getOrPut(carId to period) { UUID.randomUUID().toString() }
+
+    fun answered(carId: String, period: RentalPeriod) {
+        keys.remove(carId to period)
+    }
+}
+
+/**
  * Turns screen events into [BookingMsg]s, runs the side effects, and feeds their results back to the reducer.
  * A booking request runs in [appScope], so leaving the screen mid-request still saves the booking to My bookings.
  */
 class BookingViewModel(
     private val carId: String,
-    period: RentalPeriod,
+    private val period: RentalPeriod,
     private val savedState: SavedStateHandle,
     private val fleet: FleetRepository,
     private val bookCar: BookCarUseCase,
     private val scanner: PermitScanner,
     private val draft: DriverDraft,
+    private val checkouts: OpenCheckouts,
     private val appScope: CoroutineScope,
 ) : ViewModel() {
     // Saved state brings the form back if the system kills the app while the photo picker is open.
@@ -51,7 +67,7 @@ class BookingViewModel(
 
     /** Kept in saved state, so a retry after the app was killed still sends the same key. */
     private var checkoutKey: String
-        get() = savedState.get<String>(KEY) ?: UUID.randomUUID().toString().also { savedState[KEY] = it }
+        get() = savedState.get<String>(KEY) ?: checkouts.key(carId, period).also { savedState[KEY] = it }
         set(value) { savedState[KEY] = value }
 
     init {
@@ -92,12 +108,14 @@ class BookingViewModel(
         dispatch(BookingMsg.Submitted)
         if (!form.canSubmit) return
         val request = BookRequest(checkoutKey, carId, form.period, form.name.trim(), form.permit, form.phone)
-        val outcome = appScope.async { bookCar(request) }
+        val outcome = appScope.async {
+            bookCar(request).also { if (it != BookingOutcome.Unreachable) checkouts.answered(carId, period) }
+        }
         viewModelScope.launch {
             val msg = when (val result = outcome.await()) {
                 is BookingOutcome.Booked -> BookingMsg.Booked(result.placed)
                 is BookingOutcome.Refused -> {
-                    checkoutKey = UUID.randomUUID().toString() // the next attempt is a new checkout
+                    checkoutKey = checkouts.key(carId, period) // the next attempt is a new checkout
                     BookingMsg.Refused(result.problem)
                 }
                 BookingOutcome.Unreachable -> BookingMsg.Unreachable
