@@ -26,6 +26,10 @@ data class Booking(
     val deposit: Ugx,
     val status: BookingStatus,
     val createdAt: Long,
+    /** Where the car is collected and returned. */
+    val branch: String = "",
+    /** Epoch millis after which an unapproved deposit releases the car. Null from servers that don't say. */
+    val holdExpiresAt: Long? = null,
 )
 
 object BookingFlow {
@@ -45,6 +49,13 @@ object BookingFlow {
  */
 @Serializable
 data class PlacedBooking(val booking: Booking, val accessToken: String)
+
+/** The driver's name as the rental desk accepts it. The app checks the same rule before sending. */
+object RenterName {
+    const val MAX_LENGTH = 60
+
+    fun isValid(raw: String): Boolean = raw.trim().length in 2..MAX_LENGTH
+}
 
 /** Body of `POST /bookings`. The server prices the booking itself and checks the car is free. */
 @Serializable

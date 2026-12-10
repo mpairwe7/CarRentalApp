@@ -40,6 +40,21 @@ class InMemoryRentalBackendTest {
     }
 
     @Test
+    fun bookingTellsTheRenterWhereToCollectAndWhenThePaymentIsDue() = runTest {
+        now = 5_000
+        val booked = assertIs<BookResult.Booked>(backend.book(request()))
+        assertEquals("Kampala Road", booked.booking.branch)
+        assertEquals(5_000 + window, booked.booking.holdExpiresAt)
+    }
+
+    @Test
+    fun driverNameFollowsTheSharedRule() = runTest {
+        val tooLong = request().copy(renterName = "A".repeat(RenterName.MAX_LENGTH + 1))
+        assertEquals(BookingProblem.Reason.INVALID_BOOKING, assertIs<BookResult.Rejected>(backend.book(tooLong)).problem.reason)
+        assertIs<BookResult.Booked>(backend.book(request().copy(renterName = "  " + "A".repeat(RenterName.MAX_LENGTH) + " ")))
+    }
+
+    @Test
     fun aSecondRenterCannotTakeOverlappingDays() = runTest {
         backend.book(request())
         val clash = assertIs<BookResult.Rejected>(backend.book(request(key = "k2", period = RentalPeriod(102, 104))))
