@@ -31,6 +31,7 @@ import me.mpairwelauben.rental.shared.BookResult
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.BookingProblem
 import me.mpairwelauben.rental.shared.BookingStatus
+import me.mpairwelauben.rental.shared.CancelResult
 import me.mpairwelauben.rental.shared.InMemoryRentalBackend
 import me.mpairwelauben.rental.shared.PlacedBooking
 import me.mpairwelauben.rental.shared.RentalJson
@@ -46,12 +47,23 @@ fun Application.module(
         today = { LocalDate.now().toEpochDay() },
         newId = { UUID.randomUUID().toString() },
         newToken = { UUID.randomUUID().toString() },
+        holdWindowMillis = (System.getenv("HOLD_WINDOW_SECONDS")?.toLongOrNull() ?: 600) * 1_000,
     ),
     simulateDeposits: Boolean = true,
+    sweepHolds: Boolean = true,
 ) {
     install(ContentNegotiation) { json(RentalJson) }
     install(WebSockets)
     val appScope: CoroutineScope = this
+    if (sweepHolds) {
+        // Tells live screens about cars freed by expired holds; availability already ignores them.
+        launch {
+            while (true) {
+                delay(30_000)
+                backend.expireStaleHolds()
+            }
+        }
+    }
 
     routing {
         get("/health") { call.respondText("ok") }
@@ -74,6 +86,14 @@ fun Application.module(
                     }
                     call.respond(status, result.problem)
                 }
+            }
+        }
+
+        post("/bookings/{id}/cancel") {
+            when (val result = backend.cancel(call.parameters["id"].orEmpty(), call.bearerToken())) {
+                is CancelResult.Cancelled -> call.respond(result.booking)
+                is CancelResult.TooLate -> call.respond(HttpStatusCode.Conflict, result.booking)
+                CancelResult.NotFound -> call.respond(HttpStatusCode.NotFound)
             }
         }
 
@@ -106,11 +126,12 @@ fun Application.module(
 
 /**
  * Stands in for the mobile-money provider in the demo: the deposit "clears" a few seconds after booking.
- * Numbers ending in 000 decline, which frees the car again.
+ * Numbers ending in 000 decline, and numbers ending in 999 never answer, so the hold expires; both free the car.
  */
 private fun CoroutineScope.confirmDepositLater(backend: InMemoryRentalBackend, booking: Booking) {
     launch {
         delay(5_000)
+        if (booking.payer.endsWith("999")) return@launch // never answers the prompt, so the hold expires
         val outcome = if (booking.payer.endsWith("000")) BookingStatus.DEPOSIT_FAILED else BookingStatus.CONFIRMED
         backend.advance(booking.id, outcome)
     }

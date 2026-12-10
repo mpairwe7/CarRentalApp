@@ -7,7 +7,7 @@ val RentalJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 enum class BookingStatus {
-    AWAITING_DEPOSIT, CONFIRMED, DEPOSIT_FAILED, CANCELLED;
+    AWAITING_DEPOSIT, CONFIRMED, DEPOSIT_FAILED, EXPIRED, CANCELLED;
 
     /** Whether the booking keeps the car off the road for other renters. */
     val holdsCar: Boolean get() = this == AWAITING_DEPOSIT || this == CONFIRMED
@@ -30,7 +30,9 @@ data class Booking(
 
 object BookingFlow {
     private val next = mapOf(
-        BookingStatus.AWAITING_DEPOSIT to setOf(BookingStatus.CONFIRMED, BookingStatus.DEPOSIT_FAILED, BookingStatus.CANCELLED),
+        BookingStatus.AWAITING_DEPOSIT to setOf(
+            BookingStatus.CONFIRMED, BookingStatus.DEPOSIT_FAILED, BookingStatus.EXPIRED, BookingStatus.CANCELLED,
+        ),
         BookingStatus.CONFIRMED to setOf(BookingStatus.CANCELLED),
     )
 

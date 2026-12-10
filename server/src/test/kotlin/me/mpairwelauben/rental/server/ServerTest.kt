@@ -14,6 +14,7 @@ import me.mpairwelauben.rental.shared.ApiException
 import me.mpairwelauben.rental.shared.AvailabilityFeed
 import me.mpairwelauben.rental.shared.BookRequest
 import me.mpairwelauben.rental.shared.BookingProblem
+import me.mpairwelauben.rental.shared.BookingStatus
 import me.mpairwelauben.rental.shared.BookingRejected
 import me.mpairwelauben.rental.shared.FeedUpdate
 import me.mpairwelauben.rental.shared.InMemoryRentalBackend
@@ -27,7 +28,7 @@ class ServerTest {
     private val request = BookRequest("k1", "prado", RentalPeriod(100, 102), "Sarah Nakato", "UG48217735", "0772123456")
 
     private fun ApplicationTestBuilder.api(): RentalApi {
-        application { module(backend, simulateDeposits = false) }
+        application { module(backend, simulateDeposits = false, sweepHolds = false) }
         return RentalApi(createRentalHttpClient(client.engine), baseUrl = "")
     }
 
@@ -85,5 +86,15 @@ class ServerTest {
         assertEquals(placed.booking, api.booking(placed.booking.id, placed.accessToken))
         val stranger = assertFailsWith<ApiException> { api.booking(placed.booking.id, "guessed-token") }
         assertEquals(404, stranger.status)
+    }
+
+    @Test
+    fun `a booking can be cancelled with its token, freeing the car`() = testApplication {
+        val api = api()
+        val placed = api.book(request)
+
+        assertEquals(BookingStatus.CANCELLED, api.cancelBooking(placed.booking.id, placed.accessToken).status)
+        assertEquals(emptyList(), api.fleet().busy.getValue("prado"))
+        assertEquals(404, assertFailsWith<ApiException> { api.cancelBooking(placed.booking.id, "guessed-token") }.status)
     }
 }

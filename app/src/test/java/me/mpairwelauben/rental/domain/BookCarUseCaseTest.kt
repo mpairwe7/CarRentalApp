@@ -3,7 +3,10 @@ package me.mpairwelauben.rental.domain
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import me.mpairwelauben.rental.data.FakeRentalDao
+import me.mpairwelauben.rental.data.RoomBookingRepository
 import me.mpairwelauben.rental.shared.BookRequest
 import me.mpairwelauben.rental.shared.Booking
 import me.mpairwelauben.rental.shared.FleetResponse
@@ -24,6 +27,7 @@ class BookCarUseCaseTest {
         private val real = backend.asRemote()
         override suspend fun fleet(): FleetResponse = real.fleet()
         override suspend fun booking(id: String, accessToken: String): Booking = real.booking(id, accessToken)
+        override suspend fun cancelBooking(id: String, accessToken: String): Booking = real.cancelBooking(id, accessToken)
         override suspend fun book(request: BookRequest): PlacedBooking {
             if (unreachable > 0) { unreachable--; throw IOException("no network") }
             val placed = real.book(request)
@@ -32,13 +36,16 @@ class BookCarUseCaseTest {
         }
     }
 
-    private fun useCase(remote: RentalRemote) = BookCarUseCase(remote, waitBeforeRetry = {})
+    private val dao = FakeRentalDao()
+
+    private fun useCase(remote: RentalRemote) = BookCarUseCase(RoomBookingRepository(remote, dao), waitBeforeRetry = {})
 
     @Test
     fun `a lost reply is retried with the same key and books once`() = runTest {
         val outcome = assertIs<BookingOutcome.Booked>(useCase(LossyRemote(lostReplies = 2))(request))
         assertEquals("b1", outcome.placed.booking.id)
         assertEquals(1, created)
+        assertEquals(listOf("b1"), dao.observeMyBookings().first().map { it.id }, "the booking is kept on the phone")
     }
 
     @Test

@@ -13,10 +13,23 @@ sealed interface BookResult {
     data class Rejected(val problem: BookingProblem) : BookResult
 }
 
+sealed interface CancelResult {
+    data class Cancelled(val booking: Booking) : CancelResult
+
+    /** The rental has started or the booking already ended, so it can't be cancelled from the app. */
+    data class TooLate(val booking: Booking) : CancelResult
+    data object NotFound : CancelResult
+}
+
 /**
  * The rental desk's state. One lock covers the availability check and the insert, so two renters
  * racing for the same car on the same days can't both win. The Ktor server wraps this class, and
  * app tests use it directly as the backend.
+ *
+ * A booking whose deposit isn't approved within [holdWindowMillis] stops holding the car. Availability and
+ * every read apply the expiry lazily, so a renter is never blocked by a sweeper that hasn't run yet;
+ * [expireStaleHolds] only tells live screens. Expiry is always stored before availability is worked out, and
+ * availability counts stored statuses only, so a hold is never free and current at once, whatever the clock does.
  */
 class InMemoryRentalBackend(
     private val fleet: List<Car> = SampleFleet.cars,
@@ -24,6 +37,7 @@ class InMemoryRentalBackend(
     private val today: () -> Long,
     private val newId: () -> String,
     private val newToken: () -> String,
+    private val holdWindowMillis: Long = DEFAULT_HOLD_WINDOW_MILLIS,
 ) {
     private val mutex = Mutex()
     private val carsById = fleet.associateBy { it.id }
@@ -37,12 +51,29 @@ class InMemoryRentalBackend(
     val subscribers: StateFlow<Int> = changes.subscriptionCount
 
     suspend fun fleet(): FleetResponse = mutex.withLock {
+        bookings.keys.toList().forEach { current(it) }
         FleetResponse(fleet, fleet.associate { it.id to busyFor(it.id) }, changeCount)
     }
 
     /** The booking, but only for the holder of its access token. Unknown id and wrong token look the same. */
     suspend fun booking(id: String, accessToken: String?): Booking? = mutex.withLock {
-        bookings[id]?.takeIf { accessToken != null && tokens[id] == accessToken }
+        if (accessToken == null || tokens[id] != accessToken) return@withLock null
+        current(id)
+    }
+
+    /** Expires every deposit hold older than the window and announces the freed cars. Returns what it expired. */
+    suspend fun expireStaleHolds(): List<Booking> = mutex.withLock {
+        bookings.keys.toList().mapNotNull { id -> bookings.getValue(id).takeIf { isStale(it) }?.let { current(id) } }
+    }
+
+    /** Cancels a booking awaiting its deposit, or a confirmed one before its first day. Frees the car. */
+    suspend fun cancel(id: String, accessToken: String?): CancelResult = mutex.withLock {
+        if (accessToken == null || tokens[id] != accessToken) return@withLock CancelResult.NotFound
+        val booking = current(id)!!
+        val cancellable = booking.status == BookingStatus.AWAITING_DEPOSIT ||
+            (booking.status == BookingStatus.CONFIRMED && booking.period.startDay > today())
+        if (!cancellable) return@withLock CancelResult.TooLate(booking)
+        CancelResult.Cancelled(store(booking, BookingStatus.CANCELLED))
     }
 
     suspend fun book(request: BookRequest): BookResult = mutex.withLock {
@@ -52,7 +83,7 @@ class InMemoryRentalBackend(
 
         checkouts[request.idempotencyKey]?.let { (seen, bookingId) ->
             return@withLock if (seen == fingerprint) {
-                BookResult.Booked(bookings.getValue(bookingId), tokens.getValue(bookingId), created = false)
+                BookResult.Booked(current(bookingId)!!, tokens.getValue(bookingId), created = false)
             } else {
                 rejected(BookingProblem.Reason.KEY_REUSED, "This checkout was already used for a different booking")
             }
@@ -65,6 +96,10 @@ class InMemoryRentalBackend(
         if (name.length !in 2..60) return@withLock invalid("Enter the driver's full name")
         if (permit == null) return@withLock invalid("Enter a valid driving permit number")
         if (payer == null) return@withLock invalid("Enter an MTN or Airtel Uganda number")
+        // Store overdue holds on this car as EXPIRED before booking over them. Otherwise a clock that steps
+        // back could make the old hold current again, and both bookings could be confirmed. A hold that lapses
+        // after this point still counts as busy below, because availability reads stored statuses only.
+        bookings.values.filter { it.carId == car.id }.map { it.id }.forEach { current(it) }
         if (busyFor(car.id).any { it.overlaps(period) }) {
             return@withLock rejected(
                 BookingProblem.Reason.CAR_UNAVAILABLE,
@@ -87,12 +122,23 @@ class InMemoryRentalBackend(
 
     /** Moves a booking on. A failed deposit or a cancellation frees the car, and the live feed says so. */
     suspend fun advance(id: String, to: BookingStatus): Booking? = mutex.withLock {
-        val current = bookings[id] ?: return@withLock null
+        val current = current(id) ?: return@withLock null
         if (!BookingFlow.canMove(current.status, to)) return@withLock null
-        current.copy(status = to).also {
-            bookings[id] = it
-            if (current.status.holdsCar != to.holdsCar) announce(it.carId)
-        }
+        store(current, to)
+    }
+
+    /** The booking as it stands now, with an overdue deposit hold expired first. Call only under [mutex]. */
+    private fun current(id: String): Booking? {
+        val booking = bookings[id] ?: return null
+        return if (isStale(booking)) store(booking, BookingStatus.EXPIRED) else booking
+    }
+
+    private fun isStale(booking: Booking) =
+        booking.status == BookingStatus.AWAITING_DEPOSIT && clock() - booking.createdAt >= holdWindowMillis
+
+    private fun store(booking: Booking, to: BookingStatus): Booking = booking.copy(status = to).also {
+        bookings[it.id] = it
+        if (booking.status.holdsCar != to.holdsCar) announce(it.carId)
     }
 
     private fun announce(carId: String) {
@@ -105,6 +151,11 @@ class InMemoryRentalBackend(
     private fun invalid(message: String) = rejected(BookingProblem.Reason.INVALID_BOOKING, message)
 
     private fun rejected(reason: BookingProblem.Reason, message: String) = BookResult.Rejected(BookingProblem(reason, message))
+
+    companion object {
+        /** Long enough to approve a USSD payment prompt, short enough not to keep a car off the market. */
+        const val DEFAULT_HOLD_WINDOW_MILLIS = 10 * 60_000L
+    }
 }
 
 object SampleFleet {

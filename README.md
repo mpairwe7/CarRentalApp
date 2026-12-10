@@ -55,7 +55,7 @@ A one-day rental is `RentalPeriod(day, day + 1)`, so a car returned on the 15th 
 
 ## Run it
 
-You need JDK 17 and the Android SDK (API 35). The emulator needs a Google Play system image for ML Kit.
+You need JDK 17 and the Android SDK (API 36). The emulator needs a Google Play system image for ML Kit.
 
 ```bash
 ./gradlew :server:run
@@ -67,7 +67,7 @@ You need JDK 17 and the Android SDK (API 35). The emulator needs a Google Play s
 
 The emulator reaches your computer at `10.0.2.2`, the default. For a phone on the same network, pass `-PrentalApiUrl=http://<your-computer>:8080` and add that address to `network_security_config.xml`.
 
-The demo server confirms deposits after 5 seconds. A number ending in `000` declines, which frees the car again.
+The demo server confirms deposits after 5 seconds. A number ending in `000` declines, and one ending in `999` never answers, so the hold expires after `HOLD_WINDOW_SECONDS` (600 by default). Both free the car again.
 It keeps everything in memory, so restarting it clears bookings.
 
 ## Test it
@@ -77,6 +77,10 @@ It keeps everything in memory, so restarting it clears bookings.
 ```
 
 On macOS, `./gradlew :shared:iosSimulatorArm64Test` runs the shared tests on the iOS simulator.
+
+## Quality audit
+
+The December 2026 audit of user flows, UX and robustness is in [docs/quality/ux-audit-2026-12.md](docs/quality/ux-audit-2026-12.md), and the reusable prompt behind it is [docs/quality/audit-prompt.md](docs/quality/audit-prompt.md). It added deposit-hold expiry, cancelling a booking, a My bookings screen, announced errors, and Android 16 targeting.
 
 ## Decisions
 
