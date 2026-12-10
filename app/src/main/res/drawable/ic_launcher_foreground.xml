@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material "directions_car" glyph (Apache 2.0), scaled into the adaptive icon's 66dp safe zone. -->
+<!-- Material "directions_car" glyph by Google, Apache 2.0, scaled into the adaptive icon's 66dp safe zone.
+     Its licence ships with the app and the source in assets/licenses/material-design-icons-APACHE-2.0.txt. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

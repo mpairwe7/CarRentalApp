@@ -46,7 +46,7 @@ Accessibility (WCAG 2.2 AA and Android guidance)
 - Render every screen at 200% text and in landscape. Is any text clipped, any number split across lines, or any button out of reach without scrolling (1.4.4, 1.4.10)?
 - Does tapping a disabled-looking submit button explain what to fix, and does focus move to the first wrong field (3.3.1, 3.3.3)?
 - Do name, phone and address fields declare their autofill purpose (1.3.5)? Is anything the user typed asked for again in the same process (3.3.7)?
-- Is every time limit shown to the user (2.2.1)?
+- Is every time limit shown to the user? Can the user also turn it off, adjust it or extend it, or does a listed exception apply (2.2.1)? Showing the limit alone doesn't meet the criterion.
 
 Large screens (Google Play adaptive app quality)
 - Render every screen at medium (600 to 840dp) and expanded (840dp and wider) widths. Do buttons, fields or lists stretch across the screen?

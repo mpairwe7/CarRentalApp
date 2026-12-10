@@ -96,3 +96,5 @@ See [docs/adr](docs/adr/README.md).
 ## License
 
 [MIT](LICENSE)
+
+The launcher icon uses the "directions_car" glyph from Google's Material Design icons, under the [Apache License 2.0](app/src/main/assets/licenses/material-design-icons-APACHE-2.0.txt). That file is packaged in the app.

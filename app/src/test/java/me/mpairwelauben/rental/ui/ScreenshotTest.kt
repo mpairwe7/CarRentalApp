@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.graphics.applyCanvas
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
 import me.mpairwelauben.rental.domain.FleetSnapshot
 import me.mpairwelauben.rental.domain.SavedBooking
 import me.mpairwelauben.rental.shared.Booking
@@ -84,6 +85,8 @@ class ScreenshotTest(private val screen: String) {
         private val booking = Booking(
             "bk_7Q2M", car.id, car.name, period, "Achieng Mary Okello", "UG1234567", "+256772123456",
             Ugx(1_050_000), car.category.deposit, BookingStatus.AWAITING_DEPOSIT, 0,
+            branch = car.branch,
+            holdExpiresAt = LocalDate.of(2026, 12, 10).atTime(14, 32).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
         )
 
         private val screens: Map<String, @Composable () -> Unit> = linkedMapOf(

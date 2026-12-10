@@ -83,6 +83,21 @@ class BookingViewModelTest {
     }
 
     @Test
+    fun `a booking the phone couldn't save while the renter was away is saved when My bookings next opens`() = runTest {
+        dao.failBookingWrites = true
+        val screen = viewModel(appScope = backgroundScope).apply { fillIn() }
+        screen.submit()
+        screen.viewModelScope.cancel() // Back: no status screen is left holding the access token
+        runCurrent()
+        assertEquals(emptyList(), dao.observeMyBookings().first(), "the server took the booking, the full disk didn't")
+
+        dao.failBookingWrites = false
+        repository.refreshSaved()
+
+        assertEquals(listOf("b1"), dao.observeMyBookings().first().map { it.id })
+    }
+
+    @Test
     fun `coming back after the reply was lost finds that booking instead of calling the car taken`() = runTest {
         val lostReply = object : BookingRepository by repository {
             override suspend fun place(request: BookRequest) = backend.book(request).let { throw IOException("reply lost") }
