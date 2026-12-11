@@ -61,4 +61,6 @@ Run a job again only for that kind of failure. A test that fails once and passes
 
 ## Push the fix
 
-Commit the fix to the same branch and push. CI starts again. Wait until every check passes before you merge.
+If the failure is on a pull request, commit the fix to its branch and push. CI starts again. Wait until every check passes before you merge.
+
+If the failure is on `main`, don't push to `main`. Create a branch from `main`, commit the fix there, and open a pull request, as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes.

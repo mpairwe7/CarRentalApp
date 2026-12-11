@@ -34,7 +34,7 @@ Blocking Back traps the renter on a slow network and still loses the booking if 
 * Good, because leaving mid-request can't lose a booking the server accepted.
 * Good, because paying again from a reopened screen returns the same booking, even when the first reply never arrived.
 * Bad, because `OpenCheckouts` lives in memory. If the process dies mid-request, only a screen that Android restores still has the key, from its saved state. Otherwise the server's hold expires unpaid (ADR-0005), unless the renter approves the prompt. Then the booking exists only on the server, and the renter needs the branch's help to find it.
-* Bad, because a first attempt that did reach the server still holds the car. A renter who then corrects the phone number is told that the car is taken, until the first hold lapses unpaid (ADR-0005). No money moves, because the prompt went to the old number.
+* Bad, because a first attempt that did reach the server still holds the car. A renter who then corrects the permit or the phone is told that the car is taken. The first booking keeps the car until its hold lapses (ADR-0005), unless its payment prompt is approved first. That prompt went to the first phone number. If only the permit changed, the prompt reached the renter, and approving it confirms the first booking with the old permit number.
 
 ## Confirmation
 

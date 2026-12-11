@@ -45,7 +45,8 @@ These timings are fixed in the code:
 |---|---|---|
 | 3 attempts | How many times one Pay sends the booking before the app says that it couldn't reach the rental desk | `BookCarUseCase` |
 | 3 seconds | How often the status screen asks for the booking while the deposit is pending | `StatusViewModel` |
-| 1 second, doubling to 30 seconds, less up to 20% | The wait before a retry, for the booking, the status check and the WebSocket | `backoffDelayMillis` in `shared/src/commonMain/kotlin/me/mpairwelauben/rental/shared/Backoff.kt` |
+| 1 second, doubling to 30 seconds, less up to 20% | The wait before a retry of the status check and of the WebSocket | `backoffDelayMillis` in `shared/src/commonMain/kotlin/me/mpairwelauben/rental/shared/Backoff.kt` |
+| 2 seconds, then 4 seconds, less up to 20% | The wait before the second and the third attempt of a booking | `BookCarUseCase` and `backoffDelayMillis` |
 
 ## Business rules
 
@@ -58,7 +59,7 @@ The app and the server share these rules through the `shared` module, so they ca
 | Weekly discount | 10% off the rental for 7 days or more | `Pricing.WEEKLY_DISCOUNT_PERCENT` |
 | Deposit | Economy UGX 200,000. Van UGX 300,000. Pickup UGX 400,000. SUV UGX 500,000. | `CarCategory` |
 | Driver's name | 2 to 60 characters | `RenterName` |
-| Permit number | 6 to 12 letters and digits | `PermitNumber.parse` |
+| Permit number | 6 to 12 letters and digits, with at least two digits. Spaces are removed first. | `PermitNumber.parse` |
 | Mobile-money networks | MTN MoMo (76, 77, 78) and Airtel Money (70, 74, 75) | `MobileMoneyNumber.parse` |
 | What makes two requests the same checkout | The car, the period, the parsed permit number and the parsed payer | `checkoutOf` |
 | Allowed status changes | See [Booking statuses](api.md#booking-statuses) | `BookingFlow` |

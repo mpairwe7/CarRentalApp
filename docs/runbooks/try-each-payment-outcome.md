@@ -16,6 +16,8 @@ HOLD_WINDOW_SECONDS=60 ./gradlew :server:run
 
 Book a car with one of these numbers, in the app or with the request in [Set up the project](../setup.md#book-a-car).
 
+With the API, give each booking its own `idempotencyKey`, such as `outcome-1`, `outcome-2` and `outcome-3`. A key that comes back with another phone number is refused with `KEY_REUSED`. Also book a different car for each outcome, or cancel the earlier booking first. A car stays taken while a booking holds it.
+
 | To see | Use a number such as | What happens |
 |---|---|---|
 | An approved deposit | `0772 123456` | After 5 seconds the booking is `CONFIRMED`. The app shows **Booked. See you at pickup**. |

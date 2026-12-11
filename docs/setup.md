@@ -7,11 +7,13 @@ At the end you have a working checkout on your computer and you know that the te
 
 Install these tools:
 
+- Git
 - JDK 17
+- Python 3
 - Android Studio, with the Android SDK platform for API 36
 - `curl`
 
-The first part needs only the JDK and `curl`. The Android tools are for the last part.
+The first part needs Git, the JDK and `curl`. The Android tools are for the app. Python runs the docs check at the end.
 
 ## Get the code and run the fastest tests
 
@@ -202,11 +204,13 @@ The app reached the server at `10.0.2.2`, which is how an emulator sees the comp
 Stop the server with Ctrl+C. Then run what CI runs.
 
 ```bash
-python3 scripts/check_docs.py
+python3 scripts/check_docs.py --self-test && python3 scripts/check_docs.py
 ./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 Both commands succeed. The Gradle command takes several minutes, because it draws every screen at six device profiles and checks each drawing for accessibility problems.
+
+CI also runs the `shared` tests on the iOS simulator. On macOS, run them with `./gradlew :shared:iosSimulatorArm64Test`. Without a Mac, CI runs them on each pull request.
 
 ## Where to go next
 

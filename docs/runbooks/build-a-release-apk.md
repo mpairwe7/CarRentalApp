@@ -5,9 +5,11 @@ Use this runbook to build the app as it would ship: shrunk by R8, with no debug 
 1. Run every check first.
 
 	```bash
-	python3 scripts/check_docs.py
-	./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest :app:lintDebug
+	python3 scripts/check_docs.py --self-test && python3 scripts/check_docs.py
+	./gradlew :shared:jvmTest :server:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 	```
+
+	On macOS, also run `./gradlew :shared:iosSimulatorArm64Test`. Without a Mac, check that the `shared-on-ios` job passed on the commit that you build.
 
 2. Build the release with the address of the server that it will use. The address must be HTTPS. The app allows plain HTTP only to the local demo server.
 

@@ -39,7 +39,7 @@ A failed check prints the name of the check and the element.
 | `SpeakableTextPresentCheck` | A screen reader has nothing to say for a control. | Give the icon a `contentDescription`, or merge the control with its text. |
 | `TouchTargetSizeCheck` | A control is smaller than 48 × 48dp. | Use a Material component, or add `Modifier.minimumInteractiveComponentSize()`. |
 | `TextContrastCheck` | Text is too close in colour to its background. | Use a colour role from `MaterialTheme.colorScheme` that is made for that background. |
-| `DuplicateSpeakableTextCheck` | Two controls say the same thing. | Add what differs, such as the car's name, to the click label. |
+| `DuplicateSpeakableTextCheck` | Two controls say the same thing. | Make the spoken text differ. Add what differs, such as the car's name, to the visible text or to the `contentDescription`. A different `onClickLabel` doesn't help, because the check compares what each element says, not its click label. |
 
 Fix the screen. Don't weaken the check.
 
