@@ -11,15 +11,32 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", ".gradle", ".kotlin", ".audit", "build", "node_modules"}
 REPO_DIRS = ("app/", "shared/", "server/", "docs/", "scripts/", "gradle/", ".github/")
-ADR_SECTIONS = ("Context and Problem Statement", "Decision Outcome", "Consequences", "Confirmation")
+ADR_SECTIONS = ("Context and Problem Statement", "Considered Options", "Decision Outcome", "Consequences", "Confirmation")
 ADR_STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
 
-FENCED = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[ \t]*$", re.S | re.M)
+FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 CODE = re.compile(r"`([^`\n]+)`")
 TEST = re.compile(r"`(\w+Test)::([^`\n]+)`")
 ADR_ID = re.compile(r"\bADR-(\d{4})\b")
 ADR_FILE = re.compile(r"ADR-(\d{4})-[a-z0-9-]+\.md")
+
+
+def outside_fences(text):
+    """The text with fenced code blocks removed. A block ends at a fence of the same character, at least as long.
+    A line that starts with backticks and has another backtick after them is inline code, not a fence."""
+    kept, opened = [], None
+    for line in text.split("\n"):
+        fence = FENCE.fullmatch(line)
+        if fence and fence.group(1)[0] == "`" and "`" in fence.group(2):
+            fence = None
+        if opened is None and fence:
+            opened = fence.group(1)
+        elif opened is None:
+            kept.append(line)
+        elif fence and fence.group(1)[0] == opened[0] and len(fence.group(1)) >= len(opened) and not fence.group(2).strip():
+            opened = None
+    return "\n".join(kept)
 
 
 def files(root, pattern):
@@ -33,7 +50,7 @@ def check(root):
 
     for page in files(root, "*.md"):
         where = page.relative_to(root)
-        text = FENCED.sub("", page.read_text(encoding="utf-8"))
+        text = outside_fences(page.read_text(encoding="utf-8"))
 
         # shortcut: the part of a link after "#" is not checked, add a heading check if broken anchors show up.
         for target in LINK.findall(text):
@@ -63,13 +80,16 @@ def check(root):
         where = page.relative_to(root)
         number = ADR_FILE.fullmatch(page.name)
         text = page.read_text(encoding="utf-8")
-        status = re.search(r"\A---\n(?:.*\n)*?status: *(.+)\n(?:.*\n)*?---\n", text)
+        front_matter = re.match(r"---\n(.*?\n)---\n", text, re.S)
+        fields = dict(re.findall(r"^(\w+): *(.*?) *$", front_matter.group(1), re.M)) if front_matter else {}
+        status = fields.get("status", "")
         if not number:
             problems.append(f"{where}: name the file ADR-NNNN-lower-case-words.md")
             continue
-        if not status or not status.group(1).startswith(ADR_STATUSES):
+        if not status.startswith(ADR_STATUSES):
             problems.append(f"{where}: the front matter needs a status, one of {', '.join(ADR_STATUSES)}")
-        if not re.search(r"\A---\n(?:.*\n)*?date: *\d{4}-\d{2}-\d{2}\n", text):
+            status = ""
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields.get("date", "")):
             problems.append(f"{where}: the front matter needs a date as YYYY-MM-DD")
         if not re.search(rf"^# ADR-{number.group(1)}: \S", text, re.M):
             problems.append(f"{where}: the title must start with '# ADR-{number.group(1)}: '")
@@ -79,8 +99,8 @@ def check(root):
         row = next((line for line in index_rows if f"({page.name})" in line), None)
         if row is None:
             problems.append(f"{where}: not listed in docs/adr/README.md")
-        elif status and status.group(1).strip().lower() not in row.lower():
-            problems.append(f"docs/adr/README.md: the status of {page.name} should be '{status.group(1).strip()}'")
+        elif status and row.strip().strip("|").split("|")[-1].strip().lower() != status.lower():
+            problems.append(f"docs/adr/README.md: the status of {page.name} should be '{status}'")
 
     summary = f"{len(files(root, '*.md'))} Markdown files, {len(adrs)} decision records, {tests} test pointers"
     return list(dict.fromkeys(problems)), summary
@@ -94,7 +114,8 @@ def self_test():
         (root / "app").mkdir()
         good_adr = (
             "---\nstatus: accepted\ndate: 2026-12-10\n---\n\n# ADR-0001: A title\n\n"
-            "## Context and Problem Statement\n\n## Decision Outcome\n\n### Consequences\n\n## Confirmation\n"
+            "## Context and Problem Statement\n\n## Considered Options\n\n## Decision Outcome\n\n### Consequences\n\n"
+            "## Confirmation\n"
         )
         (root / "docs/adr/ADR-0001-good.md").write_text(good_adr)
         (root / "docs/adr/README.md").write_text("| [ADR-0001](ADR-0001-good.md) | A title | Accepted |\n")
@@ -102,6 +123,7 @@ def self_test():
         (root / "docs/ok.md").write_text(
             "[index](adr/README.md) `app/FooTest.kt` `FooTest::books a car` `FooTest::plainName` ADR-0001\n"
             "```\n[ignored](nowhere.md) `app/Ignored.kt`\n```\n"
+            "````markdown\n```\n[ignored](inside-a-longer-fence.md)\n```\n````\n"
         )
         problems, _ = check(root)
         assert not problems, problems
@@ -109,10 +131,21 @@ def self_test():
         (root / "docs/broken.md").write_text(
             "[gone](gone.md) `app/Gone.kt` `FooTest::no such test` ADR-0007\n"
         )
+        (root / "docs/inline.md").write_text("```inline code``` opens no fence\n[after](after-inline-code.md)\n")
         (root / "docs/adr/ADR-0002-bad.md").write_text(good_adr.replace("0001", "0002").replace("## Confirmation\n", ""))
         (root / "docs/adr/ADR-0003-drifted.md").write_text(good_adr.replace("0001", "0003").replace("accepted", "proposed"))
+        (root / "docs/adr/ADR-0004-reuse-accepted-bookings.md").write_text(good_adr.replace("0001", "0004"))
+        (root / "docs/adr/ADR-0005-status-in-body.md").write_text(
+            good_adr.replace("0001", "0005").replace("status: accepted\n", "") + "\nstatus: accepted\n\n---\n"
+        )
+        (root / "docs/adr/ADR-0006-no-options.md").write_text(
+            good_adr.replace("0001", "0006").replace("## Considered Options\n\n", "")
+        )
         with (root / "docs/adr/README.md").open("a") as index:
             index.write("| [ADR-0003](ADR-0003-drifted.md) | A title | Accepted |\n")
+            index.write("| [ADR-0004](ADR-0004-reuse-accepted-bookings.md) | A title | Proposed |\n")
+            index.write("| [ADR-0005](ADR-0005-status-in-body.md) | A title | Accepted |\n")
+            index.write("| [ADR-0006](ADR-0006-no-options.md) | A title | Accepted |\n")
         problems, _ = check(root)
         for expected in (
             "the link to gone.md points at nothing",
@@ -122,9 +155,13 @@ def self_test():
             "ADR-0002-bad.md: the section 'Confirmation' is missing",
             "ADR-0002-bad.md: not listed in docs/adr/README.md",
             "the status of ADR-0003-drifted.md should be 'proposed'",
+            "the status of ADR-0004-reuse-accepted-bookings.md should be 'accepted'",
+            "ADR-0005-status-in-body.md: the front matter needs a status",
+            "ADR-0006-no-options.md: the section 'Considered Options' is missing",
+            "docs/inline.md: the link to after-inline-code.md points at nothing",
         ):
             assert any(expected in problem for problem in problems), f"not reported: {expected}\n{problems}"
-        assert len(problems) == 7, problems
+        assert len(problems) == 11, problems
     print("self-test: each kind of break is reported")
 
 

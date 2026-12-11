@@ -50,7 +50,7 @@ Returns `200` with a `FleetResponse`.
 | `cars[].category` | `ECONOMY`, `SUV`, `VAN` or `PICKUP`. The category sets the deposit. |
 | `cars[].transmission` | `AUTOMATIC` or `MANUAL`. |
 | `busy` | For each car id, the periods held by a booking that is `AWAITING_DEPOSIT` or `CONFIRMED`. A deposit hold that passed its deadline is not listed. |
-| `version` | The count of availability changes so far. Compare it with the `version` of a WebSocket message to tell which is newer. |
+| `version` | The count of availability changes since the server started. It starts again from 0 when the server restarts. |
 
 ### POST /bookings
 
@@ -69,11 +69,11 @@ Request body, a `BookRequest`:
 
 | Field | Rule |
 |---|---|
-| `idempotencyKey` | Any string that the client makes once for each checkout. A checkout is one car, one period, one permit number and one payer. |
+| `idempotencyKey` | A random string that the client makes once for each checkout, as hard to guess as a version 4 UUID. A checkout is one car, one period, one permit number and one payer. The key is a secret. See [The idempotency key is a credential](#the-idempotency-key-is-a-credential). |
 | `carId` | An `id` from `GET /cars`. |
 | `period` | 1 to 30 days long. `startDay` is today or later, by the server's clock. |
 | `renterName` | 2 to 60 characters after the spaces at each end are removed. |
-| `permitNumber` | 6 to 12 letters and digits. |
+| `permitNumber` | 6 to 12 letters and digits, with at least two digits. The server removes spaces and makes letters capital before it checks. |
 | `payerPhone` | An MTN (76, 77, 78) or Airtel (70, 74, 75) Uganda mobile number. |
 
 The server prices the booking. A client can't send a price.
@@ -83,7 +83,7 @@ Responses:
 | Status | When | Body |
 |---|---|---|
 | `201 Created` | The booking was made. | `PlacedBooking` |
-| `200 OK` | The key was already used for the same checkout. No new booking is made. | The first `PlacedBooking` |
+| `200 OK` | The key was already used for the same checkout. No new booking is made. | A `PlacedBooking` with the same booking as it now stands, for example `CONFIRMED`, and the same `accessToken` |
 | `409 Conflict` | The car is taken for some of those days. | `BookingProblem` with `reason` `CAR_UNAVAILABLE` |
 | `409 Conflict` | The key was already used for a different checkout. | `BookingProblem` with `reason` `KEY_REUSED` |
 | `422 Unprocessable Entity` | A field breaks a rule, or the car doesn't exist. | `BookingProblem` with `reason` `INVALID_BOOKING` |
@@ -113,7 +113,11 @@ A `PlacedBooking`:
 }
 ```
 
-`accessToken` is returned only here. Keep it. Every later request about this booking needs it.
+`accessToken` is returned only in an answer to `POST /bookings`. Keep it. Every later request about this booking needs it.
+
+#### The idempotency key is a credential
+
+A request with the same key and the same checkout gets the booking and its `accessToken` again. The request doesn't carry the token. That is how a client recovers a booking whose reply was lost. Anyone who holds the key and knows the checkout details can do the same. Make the key with a secure random generator, keep it on the device, and don't log it or send it anywhere else.
 
 A `BookingProblem`:
 
@@ -139,7 +143,7 @@ Send the token as `Authorization: Bearer <accessToken>`. The request has no body
 | Status | When | Body |
 |---|---|---|
 | `200 OK` | The booking is now `CANCELLED` and the car is free. | `Booking` |
-| `409 Conflict` | The booking can't be cancelled. It already ended, or it is `CONFIRMED` and its `startDay` is today or earlier. | The unchanged `Booking` |
+| `409 Conflict` | The booking can't be cancelled. It already ended, or it is `CONFIRMED` and its `startDay` is today or earlier. | The `Booking` as it now stands. A hold that passed its deadline is returned as `EXPIRED`. |
 | `404 Not Found` | The id is unknown, the token is wrong, or the token is missing. | None |
 
 ### WebSocket /availability
@@ -153,8 +157,19 @@ Each message is a text frame that holds one `AvailabilityChanged`.
 - On connect, the server sends one message for each car, with the car's current `busy` list.
 - After that, the server sends one message each time a car's `busy` list changes.
 - `busy` is the whole list for that car, not a difference. Replace what you hold.
-- For one car, `version` only increases. Ignore a message whose `version` is not higher than the last one that you applied for that car.
+- On one connection, the messages for a car arrive in order. Apply each one as it comes.
+- Don't compare `version` across connections. It starts again from 0 when the server restarts, so a value kept from an earlier connection can hide every new message.
+- A connection that reads slowly can miss messages. The server holds up to 64 changes that a connection hasn't been sent, and drops the oldest when there are more. The socket stays open. A car whose last change was dropped stays out of date until its next change. To catch up, reconnect or call `GET /cars`.
 - The server ignores frames from the client.
+
+#### Combine GET /cars with the WebSocket
+
+While the server runs, `GET /cars` and the WebSocket count with the same `version`. A client that uses both can get them in either order, so an older answer can arrive after a newer one. To combine them:
+
+1. Keep the last `version` that you applied for each car.
+2. When a `GET /cars` answer arrives, apply a car's `busy` list only if the answer's `version` is higher than the one kept for that car. Then keep the answer's `version` for that car.
+3. When a WebSocket message arrives, apply it only if its `version` is higher than the one kept for its car. Then keep its `version`.
+4. Each time the socket connects, forget the kept versions. The server may have restarted, and its count started again from 0.
 
 ## Booking statuses
 

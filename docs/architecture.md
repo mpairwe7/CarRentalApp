@@ -257,13 +257,13 @@ The release build is shrunk by R8 and is not signed. See [Build a release APK](r
 
 **Idempotency.** `checkoutOf` names a checkout by its car, dates, permit and payer. The app keeps one key for each open checkout in `OpenCheckouts` and in the screen's saved state. The server returns the first booking when a key comes back with the same checkout, and refuses the key with a different checkout.
 
-**Retries.** Every retry waits 1 second, then doubles up to 30 seconds, less a random part, so phones don't retry together. `backoffDelayMillis` is the one place for that rule.
+**Retries.** Each retry waits twice as long as the one before, up to 30 seconds, less a random part of up to 20%, so phones don't retry together. The status check and the WebSocket start at 1 second. A booking starts at 2 seconds and stops after its third attempt. `backoffDelayMillis` is the one place for that rule.
 
-**Personal data.** A booking can be read only with its token. An unknown id and a wrong token get the same `404`. The Room database is excluded from cloud backup and from device transfer. The app allows plain HTTP only to the local demo server. The permit photo comes from the system photo picker, which needs no storage permission, and is read on the device.
+**Personal data.** A booking can be read only with its token. An unknown id and a wrong token get the same `404`. The idempotency key is a credential too. Sent again with the same checkout, it returns the booking and its token, which is how the app recovers a lost reply. The app makes the key with `UUID.randomUUID()` and keeps it only on the phone. The Room database is excluded from cloud backup and from device transfer. The app allows plain HTTP only to the local demo server. The permit photo comes from the system photo picker, which needs no storage permission, and is read on the device.
 
 **Screen state.** The booking form is MVI: one `BookingState`, and a pure `reduce` function. The other screens are MVVM. State that must survive the app being killed is in `SavedStateHandle`.
 
-**Offline.** The fleet and its busy days are saved in Room and shown when the network is down. The renter's bookings and their tokens are saved in `my_bookings`. A booking that couldn't be written, for example on a full disk, is kept in memory and written at the next refresh.
+**Offline.** The fleet and its busy days are saved in Room and shown when the network is down. The renter's bookings and their tokens are saved in `my_bookings`. A booking that couldn't be written, for example on a full disk, is kept in memory and written at the next refresh. While storage still fails, each refresh keeps it and tries again. If the app's process dies first, the phone loses that booking and its token.
 
 **Accessibility.** Each screen declares headings, click labels, error text, autofill types and live regions. `checkAccessibility` runs Google's Accessibility Test Framework on every drawn screen. It can't replace a person using TalkBack on a device.
 
@@ -285,7 +285,7 @@ Each row is a scenario that a test checks. [Traceability](traceability.md) names
 | Integrity | The reply to a booking is lost and the app sends it again. | One booking exists. |
 | Integrity | A renter doesn't approve the payment. | The car is free again after the hold window. |
 | Privacy | Someone reads a booking with only its id. | `404`, the same as for an unknown id. |
-| Accessibility | Any screen is drawn at any of the six profiles. | The Accessibility Test Framework reports no error and no warning. |
+| Accessibility | Any screen is drawn at any of the six profiles. | The Accessibility Test Framework reports no error and no warning. One result is ignored: low contrast for text that the edge of a scrolling list cuts off ([ADR-0008](adr/ADR-0008-accessibility-checks-on-the-jvm.md)). |
 | Accessibility | A renter taps Pay with a wrong field. | The error is shown as text, is announced, and focus moves to the first wrong field. |
 | Resilience | The renter leaves the booking screen while the request is in flight. | The booking reaches My bookings. |
 | Resilience | The app starts with no network. | The saved fleet is shown, or a message says that the cars couldn't load. |
