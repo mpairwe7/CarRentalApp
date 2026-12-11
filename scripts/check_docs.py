@@ -23,10 +23,13 @@ ADR_FILE = re.compile(r"ADR-(\d{4})-[a-z0-9-]+\.md")
 
 
 def outside_fences(text):
-    """The text with fenced code blocks removed. A block ends at a fence of the same character, at least as long."""
+    """The text with fenced code blocks removed. A block ends at a fence of the same character, at least as long.
+    A line that starts with backticks and has another backtick after them is inline code, not a fence."""
     kept, opened = [], None
     for line in text.split("\n"):
         fence = FENCE.fullmatch(line)
+        if fence and fence.group(1)[0] == "`" and "`" in fence.group(2):
+            fence = None
         if opened is None and fence:
             opened = fence.group(1)
         elif opened is None:
@@ -128,6 +131,7 @@ def self_test():
         (root / "docs/broken.md").write_text(
             "[gone](gone.md) `app/Gone.kt` `FooTest::no such test` ADR-0007\n"
         )
+        (root / "docs/inline.md").write_text("```inline code``` opens no fence\n[after](after-inline-code.md)\n")
         (root / "docs/adr/ADR-0002-bad.md").write_text(good_adr.replace("0001", "0002").replace("## Confirmation\n", ""))
         (root / "docs/adr/ADR-0003-drifted.md").write_text(good_adr.replace("0001", "0003").replace("accepted", "proposed"))
         (root / "docs/adr/ADR-0004-reuse-accepted-bookings.md").write_text(good_adr.replace("0001", "0004"))
@@ -154,9 +158,10 @@ def self_test():
             "the status of ADR-0004-reuse-accepted-bookings.md should be 'accepted'",
             "ADR-0005-status-in-body.md: the front matter needs a status",
             "ADR-0006-no-options.md: the section 'Considered Options' is missing",
+            "docs/inline.md: the link to after-inline-code.md points at nothing",
         ):
             assert any(expected in problem for problem in problems), f"not reported: {expected}\n{problems}"
-        assert len(problems) == 10, problems
+        assert len(problems) == 11, problems
     print("self-test: each kind of break is reported")
 
 

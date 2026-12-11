@@ -117,7 +117,7 @@ A `PlacedBooking`:
 
 #### The idempotency key is a credential
 
-A request with the same key and the same checkout gets the booking and its `accessToken` again, without the token. That is how a client recovers a booking whose reply was lost. Anyone who holds the key and knows the checkout details can do the same. Make the key with a secure random generator, keep it on the device, and don't log it or send it anywhere else.
+A request with the same key and the same checkout gets the booking and its `accessToken` again. The request doesn't carry the token. That is how a client recovers a booking whose reply was lost. Anyone who holds the key and knows the checkout details can do the same. Make the key with a secure random generator, keep it on the device, and don't log it or send it anywhere else.
 
 A `BookingProblem`:
 
@@ -161,6 +161,15 @@ Each message is a text frame that holds one `AvailabilityChanged`.
 - Don't compare `version` across connections. It starts again from 0 when the server restarts, so a value kept from an earlier connection can hide every new message.
 - A connection that reads slowly can miss messages. The server holds up to 64 changes that a connection hasn't been sent, and drops the oldest when there are more. The socket stays open. A car whose last change was dropped stays out of date until its next change. To catch up, reconnect or call `GET /cars`.
 - The server ignores frames from the client.
+
+#### Combine GET /cars with the WebSocket
+
+While the server runs, `GET /cars` and the WebSocket count with the same `version`. A client that uses both can get them in either order, so an older answer can arrive after a newer one. To combine them:
+
+1. Keep the last `version` that you applied for each car.
+2. When a `GET /cars` answer arrives, apply a car's `busy` list only if the answer's `version` is higher than the one kept for that car. Then keep the answer's `version` for that car.
+3. When a WebSocket message arrives, apply it only if its `version` is higher than the one kept for its car. Then keep its `version`.
+4. Each time the socket connects, forget the kept versions. The server may have restarted, and its count started again from 0.
 
 ## Booking statuses
 
